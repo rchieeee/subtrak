@@ -14,7 +14,7 @@ import {
   MOTION_SPRING,
   useReducedMotion,
 } from '../../theme/motion';
-import { RADIUS, useTheme } from '../../theme/theme';
+import { FONT_SANS, RADIUS, useTheme } from '../../theme/theme';
 import { type AppIconName } from './AppIcon';
 import { SymbolSwap } from './SymbolSwap';
 
@@ -89,49 +89,41 @@ export function Button({
     }).start();
   };
 
+  // iOS button styles: "filled" (tint), "gray" (tertiary system fill), "plain".
+  const grayFill = isDark ? 'rgba(118, 118, 128, 0.24)' : 'rgba(118, 118, 128, 0.12)';
+  const grayFillHover = isDark ? 'rgba(118, 118, 128, 0.32)' : 'rgba(118, 118, 128, 0.18)';
+  const filledTint = {
+    bg: hovered ? colors.accentDark : colors.accent,
+    border: 'transparent',
+    borderWidth: 0,
+    fg: isDark ? '#04210E' : '#FFFFFF',
+    hoverOpacity: 1,
+  };
+
   const palette = (() => {
     switch (variant) {
       case 'primary':
-        return {
-          bg: colors.inverseBg,
-          border: 'transparent',
-          borderWidth: 0,
-          fg: colors.inverseText,
-          hoverOpacity: 0.9,
-        };
       case 'accent':
-        return {
-          bg: isDark
-            ? hovered
-              ? colors.accentDark
-              : colors.accent
-            : hovered
-            ? '#065F46'
-            : colors.accentDark,
-          border: 'transparent',
-          borderWidth: 0,
-          fg: isDark ? '#07241A' : '#FFFFFF',
-          hoverOpacity: 1,
-        };
+        return filledTint;
       case 'secondary':
         return {
-          bg: hovered ? colors.surfaceHover : colors.surface,
-          border: hovered ? colors.borderStrong : colors.border,
-          borderWidth: 1,
+          bg: hovered ? grayFillHover : grayFill,
+          border: 'transparent',
+          borderWidth: 0,
           fg: colors.text,
           hoverOpacity: 1,
         };
       case 'ghost':
         return {
-          bg: hovered ? colors.surfaceStrong : 'transparent',
+          bg: hovered ? grayFill : 'transparent',
           border: 'transparent',
           borderWidth: 0,
-          fg: hovered ? colors.text : colors.textSecondary,
+          fg: colors.accent,
           hoverOpacity: 1,
         };
       case 'destructive':
         return {
-          bg: isDark ? '#DC2626' : colors.danger,
+          bg: colors.danger,
           border: 'transparent',
           borderWidth: 0,
           fg: '#FFFFFF',
@@ -139,9 +131,9 @@ export function Button({
         };
       case 'destructive-outline':
         return {
-          bg: hovered ? colors.dangerSoft : colors.surface,
-          border: colors.dangerBorder,
-          borderWidth: 1,
+          bg: hovered ? grayFillHover : grayFill,
+          border: 'transparent',
+          borderWidth: 0,
           fg: colors.danger,
           hoverOpacity: 1,
         };
@@ -151,44 +143,32 @@ export function Button({
   const sizeMetrics =
     size === 'sm'
       ? {
-          height: Platform.OS === 'web' ? 34 : 38,
-          paddingHorizontal: 13,
-          borderRadius: RADIUS.control,
-          fontSize: 13,
-          iconSize: 14,
-          hitSlop: 6,
+          height: Platform.OS === 'web' ? 32 : 34,
+          paddingHorizontal: 14,
+          borderRadius: RADIUS.pill,
+          fontSize: 15,
+          iconSize: 15,
+          hitSlop: 8,
         }
       : size === 'lg'
       ? {
-          height: Platform.OS === 'web' ? 46 : 50,
-          paddingHorizontal: 18,
-          borderRadius: 12,
-          fontSize: 14,
-          iconSize: 16,
+          height: 50,
+          paddingHorizontal: 20,
+          borderRadius: 14,
+          fontSize: 17,
+          iconSize: 18,
           hitSlop: 2,
         }
       : {
           height: Platform.OS === 'web' ? 40 : 44,
-          paddingHorizontal: 15,
-          borderRadius: RADIUS.control,
-          fontSize: 14,
-          iconSize: 15,
+          paddingHorizontal: 16,
+          borderRadius: 12,
+          fontSize: 16,
+          iconSize: 16,
           hitSlop: 4,
         };
 
-  const webElevationStyle: ViewStyle | undefined =
-    Platform.OS === 'web' && !disabled
-      ? variant === 'primary' || variant === 'accent' || variant === 'destructive'
-        ? ({
-            boxShadow:
-              'inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(20, 20, 19, 0.08)',
-          } as unknown as ViewStyle)
-        : variant === 'secondary' && hovered
-        ? ({
-            boxShadow: '0 2px 6px rgba(20, 20, 19, 0.06)',
-          } as unknown as ViewStyle)
-        : undefined
-      : undefined;
+  const webElevationStyle: ViewStyle | undefined = undefined;
 
   return (
     <Pressable
@@ -269,6 +249,6 @@ const styles = StyleSheet.create({
   },
   label: {
     fontWeight: '600',
-    letterSpacing: -0.1,
+    fontFamily: FONT_SANS,
   },
 });

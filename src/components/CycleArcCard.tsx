@@ -1,27 +1,23 @@
-import { router } from 'expo-router';
 import React, { useMemo } from 'react';
 import {
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
 import Svg, { Circle, Line } from 'react-native-svg';
-import { FREE_ACTIVE_LIMIT } from '../lib/entitlements';
 import {
-  formatCountdownLabel,
   formatCurrency,
   getOccurrencesInMonth,
   getTodayLocalDateString,
+  isTrialEndOccurrence,
   parseLocalDate,
   type DashboardTotals,
-  type UpcomingRenewalItem,
 } from '../lib/money';
 import { useIsHydrated } from '../theme/motion';
 import {
-  FONT_MONO,
+  FONT_NUMERIC,
   FONT_SANS,
   getCardElevation,
   RADIUS,
@@ -29,9 +25,13 @@ import {
   useTheme,
 } from '../theme/theme';
 import type { CurrencyCode, Subscription } from '../types/subscription';
-import { AppIcon } from './ui/AppIcon';
 import { RollingNumber } from './ui/RollingNumber';
 import { SegmentedControl } from './ui/SegmentedControl';
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
 
 interface CycleArcCardProps {
   subscriptions: Subscription[];
@@ -48,7 +48,6 @@ export function CycleArcCard({
   subscriptions,
   totals,
   homeCurrency,
-  userIsPro,
   periodView,
   onChangePeriod,
   isPreview = false,
@@ -76,7 +75,7 @@ export function CycleArcCard({
       for (const dateStr of dates) {
         const d = parseLocalDate(dateStr);
         if (d.getMonth() === month && d.getFullYear() === year) {
-          if (sub.isTrial) {
+          if (isTrialEndOccurrence(sub, dateStr)) {
             trialDays.add(d.getDate());
           } else {
             billDays.add(d.getDate());
@@ -143,12 +142,13 @@ export function CycleArcCard({
     return { ticks: computedTicks, todayMarker: todayDot };
   }, [subscriptions]);
 
-  const nextCharge: UpcomingRenewalItem | null = useMemo(() => {
-    const combined = [...totals.upcomingTrials, ...totals.upcomingRenewals];
-    if (combined.length === 0) return null;
-    combined.sort((a, b) => a.daysUntil - b.daysUntil);
-    return combined[0];
-  }, [totals.upcomingTrials, totals.upcomingRenewals]);
+  const dialCaption = useMemo(() => {
+    const monthName = MONTH_NAMES[parseLocalDate(getTodayLocalDateString()).getMonth()];
+    const left = ticks.filter((t) => t.kind === 'bill' || t.kind === 'trial').length;
+    if (isPreview && totals.activeCount === 0) return 'Pick services below to fill in your month';
+    if (left === 0) return `No more charges in ${monthName}`;
+    return `${left} ${left === 1 ? 'charge' : 'charges'} left in ${monthName}`;
+  }, [ticks, isPreview, totals.activeCount]);
 
   const decorativeProps =
     Platform.OS === 'web'
@@ -174,34 +174,16 @@ export function CycleArcCard({
     >
       {/* Top Bar: Live Preview Badge or Spend Label + Gliding Segmented Control */}
       <View style={styles.topRow}>
-        {isPreview ? (
-          <View
-            style={[
-              styles.previewBadge,
-              {
-                backgroundColor: colors.accentSoft,
-                borderColor: colors.accentBorder,
-              },
-            ]}
-          >
-            <View
-              style={[styles.previewDot, { backgroundColor: colors.accent }]}
-            />
-            <Text
-              numberOfLines={1}
-              style={[styles.previewBadgeText, { color: colors.accentDark }]}
-            >
-              Live preview
-            </Text>
-          </View>
-        ) : (
-          <Text
-            numberOfLines={1}
-            style={[styles.eyebrow, { color: colors.textSecondary }]}
-          >
-            {periodView === 'monthly' ? 'Monthly spend' : 'Yearly spend'}
-          </Text>
-        )}
+        <Text
+          numberOfLines={1}
+          style={[styles.eyebrow, { color: colors.textSecondary }]}
+        >
+          {isPreview
+            ? 'Your estimate'
+            : periodView === 'monthly'
+            ? 'Monthly spend'
+            : 'Yearly spend'}
+        </Text>
 
         <SegmentedControl
           options={[
@@ -304,145 +286,12 @@ export function CycleArcCard({
         </View>
       </View>
 
-      {/* Next Charge / Live Preview Radar Notice */}
-      <View style={styles.nextBarWrap}>
-        {isPreview ? (
-          totals.activeCount === 0 || !nextCharge ? (
-            <View
-              style={[
-                styles.nextBar,
-                {
-                  backgroundColor: colors.surfaceSubtle,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <View
-                style={[styles.nextDot, { backgroundColor: colors.textMuted }]}
-              />
-              <Text
-                style={[styles.nextText, { color: colors.textSecondary }]}
-              >
-                Tap services to light up your 30-day bill radar
-              </Text>
-            </View>
-          ) : (
-            <View
-              style={[
-                styles.nextBar,
-                {
-                  backgroundColor: colors.accentSoft,
-                  borderColor: colors.accentBorder,
-                },
-              ]}
-            >
-              <View
-                style={[styles.nextDot, { backgroundColor: colors.accent }]}
-              />
-              <Text
-                numberOfLines={1}
-                style={[styles.nextTextName, { color: colors.accentDark }]}
-              >
-                {totals.activeCount} {totals.activeCount === 1 ? 'bill' : 'bills'}{' '}
-                mapped
-              </Text>
-              <Text
-                style={[
-                  styles.nextTextMeta,
-                  TABULAR_NUMS,
-                  { color: colors.accentDark },
-                ]}
-              >
-                · first in {nextCharge.daysUntil}d (
-                {formatCurrency(nextCharge.homeAmount, homeCurrency)})
-              </Text>
-            </View>
-          )
-        ) : nextCharge ? (
-          <Pressable
-            onPress={() =>
-              router.push(`/app/detail?id=${nextCharge.subscription.id}`)
-            }
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.nextBar,
-              {
-                backgroundColor: nextCharge.subscription.isTrial
-                  ? colors.warningSoft
-                  : colors.surfaceSubtle,
-                borderColor: nextCharge.subscription.isTrial
-                  ? colors.warningBorder
-                  : colors.border,
-                transform: pressed ? [{ scale: 0.99 }] : undefined,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.nextDot,
-                {
-                  backgroundColor: nextCharge.subscription.isTrial
-                    ? colors.warning
-                    : nextCharge.subscription.color || colors.accent,
-                },
-              ]}
-            />
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.nextTextName,
-                {
-                  color: nextCharge.subscription.isTrial
-                    ? colors.warning
-                    : colors.text,
-                },
-              ]}
-            >
-              Next: {nextCharge.subscription.name}
-            </Text>
-            <Text
-              style={[
-                styles.nextTextMeta,
-                TABULAR_NUMS,
-                {
-                  color: nextCharge.subscription.isTrial
-                    ? colors.warning
-                    : colors.textSecondary,
-                },
-              ]}
-            >
-              · {formatCountdownLabel(nextCharge.daysUntil).toLowerCase()} ·{' '}
-              {formatCurrency(nextCharge.homeAmount, homeCurrency)}
-            </Text>
-            <AppIcon
-              name="chevron-forward"
-              size={14}
-              color={
-                nextCharge.subscription.isTrial
-                  ? colors.warning
-                  : colors.textMuted
-              }
-            />
-          </Pressable>
-        ) : (
-          <View
-            style={[
-              styles.nextBar,
-              {
-                backgroundColor: colors.surfaceSubtle,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <View
-              style={[styles.nextDot, { backgroundColor: colors.accent }]}
-            />
-            <Text style={[styles.nextText, { color: colors.textSecondary }]}>
-              Add a plan to start your 30-day bill radar
-            </Text>
-          </View>
-        )}
-      </View>
+      <Text
+        numberOfLines={1}
+        style={[styles.dialCaption, TABULAR_NUMS, { color: colors.textSecondary }]}
+      >
+        {dialCaption}
+      </Text>
 
       {/* Integrated Hairline-Divided Summary Footer (zero nested boxes) */}
       <View style={[styles.footerStrip, { borderTopColor: colors.divider }]}>
@@ -475,12 +324,10 @@ export function CycleArcCard({
             style={[
               styles.cellValue,
               TABULAR_NUMS,
-              { color: colors.text, fontFamily: FONT_MONO },
+              { color: colors.text, fontFamily: FONT_NUMERIC },
             ]}
           >
-            {userIsPro
-              ? String(totals.activeCount)
-              : `${totals.activeCount}/${FREE_ACTIVE_LIMIT}`}
+            {totals.activeCount}
           </Text>
         </View>
 
@@ -504,7 +351,7 @@ export function CycleArcCard({
               TABULAR_NUMS,
               {
                 color: totals.trialCount > 0 ? colors.warning : colors.text,
-                fontFamily: FONT_MONO,
+                fontFamily: FONT_NUMERIC,
               },
             ]}
           >
@@ -517,6 +364,12 @@ export function CycleArcCard({
 }
 
 const styles = StyleSheet.create({
+  dialCaption: {
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+    marginTop: -4,
+  },
   card: {
     borderRadius: RADIUS.outer,
     paddingHorizontal: 20,

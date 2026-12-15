@@ -29,8 +29,10 @@ import {
   convertCurrency,
   formatCurrency,
   formatLocalDate,
+  formatFriendlyDate,
   getOccurrencesInMonth,
   getTodayLocalDateString,
+  isTrialEndOccurrence,
 } from '../../../lib/money';
 import { useSubscriptionStore } from '../../../store/useSubscriptionStore';
 import {
@@ -40,7 +42,7 @@ import {
   useReducedMotion,
 } from '../../../theme/motion';
 import {
-  FONT_MONO,
+  FONT_NUMERIC,
   FONT_SANS,
   getCardElevation,
   RADIUS,
@@ -115,6 +117,7 @@ export default function CalendarScreen() {
           date: d,
           subscription: sub,
           homeAmount,
+          isTrialEnd: isTrialEndOccurrence(sub, d),
         };
         list.push(event);
         total += homeAmount;
@@ -215,7 +218,7 @@ export default function CalendarScreen() {
       message: res.ok
         ? `Calendar alarm saved for ${ev.subscription.name}`
         : `Reminder prepared for ${ev.subscription.name}`,
-      detail: `Alerts ${leadDays}d before ${ev.date}`,
+      detail: `Alerts ${leadDays}d before ${formatFriendlyDate(ev.date)}`,
       tone: 'success',
     });
   };
@@ -232,7 +235,7 @@ export default function CalendarScreen() {
     (sum, item) => sum + item.homeAmount,
     0
   );
-  const slipHasTrial = activeSlipEvents.some((ev) => ev.subscription.isTrial);
+  const slipHasTrial = activeSlipEvents.some((ev) => ev.isTrialEnd);
 
   const calendarCardElement = (
     <View
@@ -249,7 +252,7 @@ export default function CalendarScreen() {
               key={wd}
               style={[
                 styles.weekdayText,
-                { color: colors.textMuted, fontFamily: FONT_MONO },
+                { color: colors.textMuted, fontFamily: FONT_NUMERIC },
               ]}
             >
               {isCompact ? wd.slice(0, 2) : wd}
@@ -279,7 +282,7 @@ export default function CalendarScreen() {
             const dayEvents = eventsByDate.get(cell.dateStr) ?? [];
             const isToday = cell.dateStr === todayStr;
             const isSelected = cell.dateStr === activeSlipDate;
-            const hasTrial = dayEvents.some((e) => e.subscription.isTrial);
+            const hasTrial = dayEvents.some((e) => e.isTrialEnd);
             const hasBills = dayEvents.length > 0;
 
             const pillBg = isSelected
@@ -380,7 +383,7 @@ export default function CalendarScreen() {
                     {dayEvents.length === 1 ? (
                       <View
                         style={[
-                          dayEvents[0].subscription.isTrial && {
+                          dayEvents[0].isTrialEnd && {
                             borderRadius: 6,
                             borderWidth: 1.5,
                             borderColor: colors.warning,
@@ -438,7 +441,7 @@ export default function CalendarScreen() {
                               color: isSelected
                                 ? colors.inverseText
                                 : colors.textSecondary,
-                              fontFamily: FONT_MONO,
+                              fontFamily: FONT_NUMERIC,
                             },
                           ]}
                         >
@@ -582,7 +585,7 @@ export default function CalendarScreen() {
                       color: wk.isHeaviest
                         ? colors.text
                         : colors.textMuted,
-                      fontFamily: FONT_MONO,
+                      fontFamily: FONT_NUMERIC,
                     },
                   ]}
                 >
@@ -636,7 +639,7 @@ export default function CalendarScreen() {
               TABULAR_NUMS,
               {
                 color: slipHasTrial ? colors.warning : colors.textSecondary,
-                fontFamily: FONT_MONO,
+                fontFamily: FONT_NUMERIC,
               },
             ]}
           >
@@ -718,13 +721,13 @@ export default function CalendarScreen() {
                         style={[
                           styles.eventMeta,
                           {
-                            color: ev.subscription.isTrial
+                            color: ev.isTrialEnd
                               ? colors.warning
                               : colors.textSecondary,
                           },
                         ]}
                       >
-                        {ev.subscription.isTrial ? 'Trial ends' : 'Bills'} ·{' '}
+                        {ev.isTrialEnd ? 'Trial ends' : 'Bills'} ·{' '}
                         {ev.subscription.paymentMethod}
                       </Text>
                     </View>
@@ -785,7 +788,7 @@ export default function CalendarScreen() {
           style={[
             styles.outsideMeta,
             TABULAR_NUMS,
-            { color: colors.textMuted, fontFamily: FONT_MONO },
+            { color: colors.textMuted, fontFamily: FONT_NUMERIC },
           ]}
         >
           {allEvents.length} scheduled
@@ -854,14 +857,14 @@ export default function CalendarScreen() {
                             styles.eventMeta,
                             TABULAR_NUMS,
                             {
-                              color: ev.subscription.isTrial
+                              color: ev.isTrialEnd
                                 ? colors.warning
                                 : colors.textSecondary,
                             },
                           ]}
                         >
-                          <Text style={{ fontFamily: FONT_MONO }}>{ev.date}</Text>{' '}
-                          · {ev.subscription.isTrial ? 'Trial ends' : 'Bills'}
+                          {formatFriendlyDate(ev.date, { weekday: true })}{' '}
+                          · {ev.isTrialEnd ? 'Trial ends' : 'Bills'}
                         </Text>
                       </View>
                       <Text
@@ -879,7 +882,7 @@ export default function CalendarScreen() {
                       onPress={() => handleSetDayAlarm(ev)}
                       hitSlop={6}
                       accessibilityRole="button"
-                      accessibilityLabel={`Set reminder for ${ev.subscription.name} on ${ev.date}`}
+                      accessibilityLabel={`Set reminder for ${ev.subscription.name} on ${formatFriendlyDate(ev.date, { weekday: true })}`}
                       style={({ pressed }) => [
                         styles.alarmBtn,
                         {
@@ -1007,7 +1010,7 @@ export default function CalendarScreen() {
               style={[
                 styles.monthLabel,
                 TABULAR_NUMS,
-                { color: colors.text, fontFamily: FONT_MONO },
+                { color: colors.text, fontFamily: FONT_NUMERIC },
               ]}
             >
               {MONTH_NAMES[viewMonth].slice(0, 3)} {viewYear}

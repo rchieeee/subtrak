@@ -118,8 +118,8 @@ export function getTrakOnboardingState(params: {
       mood: 'chill',
       statusPill: 'Ready',
       tone: 'neutral',
-      headline: 'Tap any apps you pay for',
-      caption: "I'll map your 30-day bill radar and yearly total live.",
+      headline: 'Tap the apps you pay for',
+      caption: "I'll add up your month and year as you go.",
     };
   }
 
@@ -129,19 +129,19 @@ export function getTrakOnboardingState(params: {
   if (selectedCount >= 4 || monthlyUsdEquivalent >= 65) {
     return {
       mood: 'alert',
-      statusPill: 'Watch mode',
+      statusPill: 'Heads up',
       tone: 'warning',
       headline: `${selectedCount} plans · ${formattedMonthly}/mo`,
-      caption: `That's ${formattedYearly}/yr. I'll keep an eye on renewal dates and free trials.`,
+      caption: `That's ${formattedYearly} a year. I'll warn you before each charge.`,
     };
   }
 
   return {
     mood: 'curious',
-    statusPill: 'Live preview',
+    statusPill: 'Preview',
     tone: 'accent',
-    headline: `${selectedCount} ${selectedCount === 1 ? 'plan' : 'plans'} lined up`,
-    caption: `About ${formattedYearly}/yr so far. Add more or start tracking.`,
+    headline: `${selectedCount} ${selectedCount === 1 ? 'plan' : 'plans'} picked`,
+    caption: `About ${formattedYearly} a year so far.`,
   };
 }
 
@@ -152,14 +152,14 @@ export function getTrakPokeReply(selectedCount: number, pokeCount: number): stri
   const tips =
     selectedCount === 0
       ? [
-          'Tap any tile to preview your 30-day dial.',
-          'Switch currency anytime for live conversion.',
-          'Private by default: data stays on your device.',
+          'Tap a tile and I’ll add it to your month.',
+          'Pick your currency first. Totals convert for you.',
+          'Everything stays on this device. No account needed.',
         ]
       : [
-          'Every tick marks an upcoming renewal date.',
-          'Switch currency anytime for live conversion.',
-          'Trial alerts catch renewals before auto-billing.',
+          'Each tick on the dial is a day you get charged.',
+          'Pick your currency first. Totals convert for you.',
+          'I’ll warn you before a free trial starts billing.',
         ];
   const index = Math.abs(pokeCount - 1) % tips.length;
   return tips[index];
@@ -181,24 +181,24 @@ export function getTrakOverviewState(
     cycleMessages.push(
       `${nextTrial.subscription.name} trial ends ${formatCountdownLabel(
         nextTrial.daysUntil
-      ).toLowerCase()} · ${formatCurrency(nextTrial.homeAmount, homeCurrency)}`
+      ).toLowerCase()}, then bills ${formatCurrency(nextTrial.homeAmount, homeCurrency)}`
     );
   }
 
   if (nextRenewal) {
     cycleMessages.push(
-      `Next charge: ${nextRenewal.subscription.name} ${formatCountdownLabel(
+      `${nextRenewal.subscription.name} renews ${formatCountdownLabel(
         nextRenewal.daysUntil
-      ).toLowerCase()} (${formatCurrency(nextRenewal.homeAmount, homeCurrency)})`
+      ).toLowerCase()} · ${formatCurrency(nextRenewal.homeAmount, homeCurrency)}`
     );
   }
 
   if (totals.yearlySavings > 0) {
     cycleMessages.push(
-      `Kept +${formatCurrency(
+      `You’ve kept ${formatCurrency(
         totals.yearlySavings,
         homeCurrency
-      )}/yr from cancelled subscriptions`
+      )} a year by cancelling`
     );
   }
 
@@ -206,14 +206,14 @@ export function getTrakOverviewState(
     cycleMessages.push(
       `${totals.activeCount} active ${
         totals.activeCount === 1 ? 'plan' : 'plans'
-      } · ${formatCurrency(totals.yearlyTotal, homeCurrency)}/yr projected`
+      } · ${formatCurrency(totals.yearlyTotal, homeCurrency)} a year`
     );
   }
 
   if (totals.upcomingTrials.length > 0 && nextTrial) {
     return {
       mood: 'alert',
-      pill: `${totals.upcomingTrials.length} trial alert`,
+      pill: totals.upcomingTrials.length === 1 ? 'Trial ending' : `${totals.upcomingTrials.length} trials ending`,
       message: cycleMessages[0],
       tone: 'warning',
       cycleMessages,
@@ -221,12 +221,12 @@ export function getTrakOverviewState(
   }
 
   if (justCommittedCount > 0) {
-    const celebrateMsg = `Radar locked in · ${justCommittedCount} ${
+    const celebrateMsg = `All set. I’m watching ${justCommittedCount} ${
       justCommittedCount === 1 ? 'plan' : 'plans'
-    } now tracked`;
+    } for you.`;
     return {
       mood: 'celebrate',
-      pill: 'Radar locked',
+      pill: 'All set',
       message: celebrateMsg,
       tone: 'accent',
       cycleMessages: [celebrateMsg, ...cycleMessages],
@@ -236,7 +236,7 @@ export function getTrakOverviewState(
   if (totals.activeCount > 0) {
     const savedPill =
       totals.yearlySavings > 0
-        ? `+${formatCurrency(totals.yearlySavings, homeCurrency)} saved`
+        ? `${formatCurrency(totals.yearlySavings, homeCurrency)} kept`
         : 'Watching';
     return {
       mood: 'calm',
@@ -250,8 +250,8 @@ export function getTrakOverviewState(
   return {
     mood: 'chill',
     pill: 'All quiet',
-    message: 'Tap + New anytime to track your first subscription',
+    message: 'Tap + to add your first subscription',
     tone: 'neutral',
-    cycleMessages: ['Tap + New anytime to track your first subscription'],
+    cycleMessages: ['Tap + to add your first subscription'],
   };
 }

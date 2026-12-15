@@ -22,21 +22,25 @@ import { HairlineDivider } from '../../components/ui/Surface';
 import { useToast } from '../../context/ToastContext';
 import { CATEGORIES } from '../../data/categories';
 import { downloadRenewalReminder } from '../../lib/calendarAlert';
+import { successFeedback } from '../../lib/haptics';
+import { goBackOr } from '../../lib/navigation';
 import {
   calculateWorthIt,
   convertCurrency,
   formatCountdownLabel,
   formatCurrency,
   formatCycleLabel,
+  formatFriendlyDate,
   getDaysUntil,
-  getNextBillingDate,
+  getEffectiveChargeDate,
+  isTrialActive,
   normalizeToMonthly,
   normalizeToYearly,
 } from '../../lib/money';
 import { useSubscriptionStore } from '../../store/useSubscriptionStore';
-import { useIsHydrated, useReducedMotion } from '../../theme/motion';
+import { useIsHydrated } from '../../theme/motion';
 import {
-  FONT_MONO,
+  FONT_NUMERIC,
   FONT_SANS,
   getCardElevation,
   RADIUS,
@@ -48,7 +52,6 @@ export default function SubscriptionDetailScreen() {
   const { colors, isDark } = useTheme();
   const { width } = useWindowDimensions();
   const hydrated = useIsHydrated();
-  const reducedMotion = useReducedMotion();
   const isCompact = hydrated && width < 360;
   const { showToast } = useToast();
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -106,7 +109,7 @@ export default function SubscriptionDetailScreen() {
               title="Subscription not found"
               description="This subscription may have been removed."
               actionLabel="Go back"
-              onAction={() => router.back()}
+              onAction={() => goBackOr()}
             />
           </View>
         </View>
@@ -130,10 +133,9 @@ export default function SubscriptionDetailScreen() {
     sub.cycleCount
   );
 
-  const effectiveDate =
-    sub.isTrial && sub.trialEndsAt
-      ? sub.trialEndsAt
-      : getNextBillingDate(sub.nextBillingDate, sub.cycleUnit, sub.cycleCount);
+  const effectiveDate = getEffectiveChargeDate(sub);
+  const friendlyDate = formatFriendlyDate(effectiveDate, { weekday: true });
+  const trialLive = isTrialActive(sub);
   const daysUntil = getDaysUntil(effectiveDate);
   const worthIt = calculateWorthIt(monthlyHome, sub.usageCheckins);
   const category = CATEGORIES[sub.categoryId];
@@ -148,6 +150,7 @@ export default function SubscriptionDetailScreen() {
     setCancelledWasTrial(Boolean(sub.isTrial));
     setCancelledTrialEnd(sub.trialEndsAt);
     cancelSubscription(sub.id);
+    successFeedback();
     setCancelModalVisible(true);
   };
 
@@ -207,7 +210,7 @@ export default function SubscriptionDetailScreen() {
     const snapshot = sub;
     setDeleteDialogVisible(false);
     deleteSubscription(sub.id);
-    router.back();
+    goBackOr();
     showToast({
       message: `Deleted ${snapshot.name}`,
       detail: 'History removed from ledger',
@@ -229,13 +232,22 @@ export default function SubscriptionDetailScreen() {
     if (icsTimerRef.current) clearTimeout(icsTimerRef.current);
     icsTimerRef.current = setTimeout(() => setIcsJustSaved(false), 2400);
 
-    const statusMsg = res.ok
-      ? `Saved ${res.filename} (alerts ${leadDays}d before ${effectiveDate}).`
-      : `Calendar reminder prepared for ${effectiveDate} (${leadDays}d early).`;
-    setReminderStatus(statusMsg);
+    // On iOS/Android there is no document to download into. The old code still
+    // reported success, so people believed an alarm existed when none did.
+    if (!res.ok) {
+      setIcsJustSaved(false);
+      setReminderStatus('Calendar export works in the web app for now.');
+      showToast({
+        message: 'Calendar export isn’t available here yet',
+        detail: 'Open Subtrak in your browser to save the .ics alarm',
+        tone: 'warning',
+      });
+      return;
+    }
+    setReminderStatus(`Saved ${res.filename} · alerts ${leadDays}d before ${friendlyDate}`);
     showToast({
-      message: res.ok ? 'Calendar alarm ready' : 'Reminder prepared',
-      detail: `Alerts ${leadDays}d before ${effectiveDate}`,
+      message: 'Calendar alarm saved',
+      detail: `Alerts ${leadDays}d before ${friendlyDate}`,
       tone: 'success',
     });
   };
@@ -254,7 +266,7 @@ export default function SubscriptionDetailScreen() {
           borderColor: colors.accentBorder,
           textColor: colors.accentDark,
         }
-      : sub.isTrial
+      : trialLive
       ? {
           label: 'Free trial',
           pillBg: colors.warningSoft,
@@ -278,22 +290,17 @@ export default function SubscriptionDetailScreen() {
       >
         <View style={styles.headerInner}>
           <Pressable
-            onPress={() => router.back()}
+            onPress={() => goBackOr()}
             hitSlop={6}
             style={({ pressed }) => [
               styles.headerBackBtn,
-              getCardElevation(isDark),
-              {
-                backgroundColor: colors.surface,
-                transform:
-                  pressed && !reducedMotion ? [{ scale: 0.96 }] : undefined,
-              },
+              { opacity: pressed ? 0.45 : 1 },
             ]}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <AppIcon name="arrow-back" size={15} color={colors.text} />
-            <Text style={[styles.headerBackText, { color: colors.text }]}>
+            <AppIcon name="chevron-back" size={24} color={colors.accent} />
+            <Text style={[styles.headerBackText, { color: colors.accent }]}>
               Back
             </Text>
           </Pressable>
@@ -312,7 +319,7 @@ export default function SubscriptionDetailScreen() {
           <Button
             label="Edit"
             size="sm"
-            variant="secondary"
+            variant="ghost"
             onPress={() => router.push(`/app/add?id=${sub.id}`)}
           />
         </View>
@@ -449,7 +456,7 @@ export default function SubscriptionDetailScreen() {
               <Text style={[styles.metricLabel, { color: colors.textMuted }]}>
                 {sub.status === 'cancelled'
                   ? 'Cancelled'
-                  : sub.isTrial
+                  : trialLive
                   ? 'Trial ends'
                   : 'Next charge'}
               </Text>
@@ -457,12 +464,14 @@ export default function SubscriptionDetailScreen() {
                 style={[
                   styles.metricValMono,
                   TABULAR_NUMS,
-                  { color: colors.text, fontFamily: FONT_MONO },
+                  { color: colors.text, fontFamily: FONT_NUMERIC },
                 ]}
               >
                 {sub.status === 'cancelled'
-                  ? sub.cancelledAt ?? '-'
-                  : effectiveDate}
+                  ? sub.cancelledAt
+                    ? formatFriendlyDate(sub.cancelledAt)
+                    : '-'
+                  : formatFriendlyDate(effectiveDate)}
               </Text>
               {sub.status === 'active' ? (
                 <Text
@@ -480,7 +489,7 @@ export default function SubscriptionDetailScreen() {
         </View>
 
         {/* Trial Guardian Alert Box */}
-        {sub.status === 'active' && sub.isTrial ? (
+        {trialLive ? (
           <View
             style={[
               styles.trialBox,
@@ -508,9 +517,7 @@ export default function SubscriptionDetailScreen() {
                     { color: colors.text },
                   ]}
                 >
-                  Ends{' '}
-                  <Text style={{ fontFamily: FONT_MONO }}>{effectiveDate}</Text>{' '}
-                  · bills {formatCurrency(convertedAmount, homeCurrency)} if kept.
+                  Ends {friendlyDate} · bills {formatCurrency(convertedAmount, homeCurrency)} if kept.
                 </Text>
               </View>
             </View>
@@ -563,7 +570,7 @@ export default function SubscriptionDetailScreen() {
                       Number.isFinite(sub.reminderDaysBefore)
                         ? Math.max(1, Math.min(30, Math.round(sub.reminderDaysBefore)))
                         : 3;
-                    return `Alerts ${lead} ${lead === 1 ? 'day' : 'days'} before ${effectiveDate}`;
+                    return `Alerts ${lead} ${lead === 1 ? 'day' : 'days'} before ${friendlyDate}`;
                   })()}
                 </Text>
               </View>
@@ -612,7 +619,7 @@ export default function SubscriptionDetailScreen() {
               style={[
                 styles.verdictText,
                 {
-                  fontFamily: FONT_MONO,
+                  fontFamily: FONT_NUMERIC,
                   color:
                     worthIt.verdict === 'great'
                       ? colors.accent
@@ -690,7 +697,7 @@ export default function SubscriptionDetailScreen() {
                         style={[
                           styles.stepNum,
                           TABULAR_NUMS,
-                          { color: colors.textSecondary, fontFamily: FONT_MONO },
+                          { color: colors.textSecondary, fontFamily: FONT_NUMERIC },
                         ]}
                       >
                         {String(idx + 1).padStart(2, '0')}
@@ -713,7 +720,7 @@ export default function SubscriptionDetailScreen() {
                 ]}
               >
                 Open your billing settings or card portal to stop auto-renewal before{' '}
-                {effectiveDate}.
+                {friendlyDate}.
               </Text>
             )}
             {sub.cancelUrl ? (
@@ -742,7 +749,7 @@ export default function SubscriptionDetailScreen() {
                 style={[
                   styles.hikeText,
                   TABULAR_NUMS,
-                  { color: colors.danger, fontFamily: FONT_MONO },
+                  { color: colors.danger, fontFamily: FONT_NUMERIC },
                 ]}
               >
                 +{formatCurrency(priceHike, sub.currency)}
@@ -764,10 +771,10 @@ export default function SubscriptionDetailScreen() {
                     style={[
                       styles.historyDate,
                       TABULAR_NUMS,
-                      { color: colors.textSecondary, fontFamily: FONT_MONO },
+                      { color: colors.textSecondary, fontFamily: FONT_NUMERIC },
                     ]}
                   >
-                    {ph.changedAt}
+                    {formatFriendlyDate(ph.changedAt)}
                   </Text>
                   <Text
                     style={[
@@ -805,7 +812,8 @@ export default function SubscriptionDetailScreen() {
           </View>
         ) : null}
 
-        {/* Perforated Snip & Save Ticket (Von Restorff Primary Savings Action) */}
+        {/* Primary savings action. Subtrak can't cancel on the provider's side,
+            so the copy says what the button really does. */}
         <View
           style={[
             styles.snipTicketCard,
@@ -813,20 +821,23 @@ export default function SubscriptionDetailScreen() {
             getCardElevation(isDark),
           ]}
         >
-          <View
-            style={[
-              styles.perforationLine,
-              { borderTopColor: colors.borderStrong },
-            ]}
-          />
           <View style={styles.actionsWrap}>
             {sub.status === 'active' ? (
-              <Button
-                label={`Snip & save +${formatCurrency(yearlyHome, homeCurrency)}/yr`}
-                variant="accent"
-                size="lg"
-                onPress={handleCancelSub}
-              />
+              <>
+                <Text style={[styles.bodyText, { color: colors.textSecondary }]}>
+                  Cancelled it with {sub.name}? Mark it here and Subtrak counts{' '}
+                  <Text style={{ color: colors.accent, fontWeight: '600' }}>
+                    {formatCurrency(yearlyHome, homeCurrency)} a year
+                  </Text>{' '}
+                  as kept.
+                </Text>
+                <Button
+                  label="Mark as cancelled"
+                  variant="accent"
+                  size="lg"
+                  onPress={handleCancelSub}
+                />
+              </>
             ) : (
               <Button
                 label="Reactivate subscription"
@@ -881,7 +892,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerBar: {
-    height: 58,
+    height: 52,
   },
   headerInner: {
     flex: 1,
@@ -895,21 +906,19 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   headerBackBtn: {
-    minHeight: 36,
-    paddingHorizontal: 11,
-    borderRadius: 9,
+    minHeight: 44,
+    marginLeft: -8,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
   },
   headerBackText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 17,
+    fontWeight: '400',
   },
   headerTitle: {
     flex: 1,
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 17,
+    fontWeight: '600',
     textAlign: 'center',
   },
   scrollContent: {

@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Pressable,
@@ -24,6 +24,7 @@ import { CATEGORIES, CATEGORY_LIST } from '../../data/categories';
 import { QUICK_CURRENCIES } from '../../data/currencies';
 import { SERVICE_TEMPLATES } from '../../data/templates';
 import { canAddActiveSubscription } from '../../lib/entitlements';
+import { goBackOr } from '../../lib/navigation';
 import {
   addCycle,
   addDaysToDateString,
@@ -35,9 +36,8 @@ import {
   normalizeToYearly,
 } from '../../lib/money';
 import { useSubscriptionStore } from '../../store/useSubscriptionStore';
-import { useReducedMotion } from '../../theme/motion';
 import {
-  FONT_MONO,
+  FONT_NUMERIC,
   FONT_SANS,
   getCardElevation,
   RADIUS,
@@ -72,7 +72,6 @@ interface FieldErrors {
 
 export default function AddEditSubscriptionScreen() {
   const { colors, isDark } = useTheme();
-  const reducedMotion = useReducedMotion();
   const { showToast } = useToast();
   const { id } = useLocalSearchParams<{ id?: string }>();
 
@@ -239,7 +238,7 @@ export default function AddEditSubscriptionScreen() {
         cancelSteps,
         notes,
       });
-      router.back();
+      goBackOr();
       showToast({
         message: `Updated ${cleanName}`,
         detail: `${formatCurrency(parsedAmount, currency)}/${cycleUnit}`,
@@ -275,7 +274,7 @@ export default function AddEditSubscriptionScreen() {
       cancelSteps,
       notes,
     });
-    router.back();
+    goBackOr();
     showToast({
       message: `Added ${cleanName}`,
       detail: `${formatCurrency(parsedAmount, currency)}/${cycleUnit}`,
@@ -309,18 +308,13 @@ export default function AddEditSubscriptionScreen() {
               if (!existing && effectiveStep === 'form') {
                 setStep('pick');
               } else {
-                router.back();
+                goBackOr();
               }
             }}
             hitSlop={6}
             style={({ pressed }) => [
               styles.headerBackBtn,
-              getCardElevation(isDark),
-              {
-                backgroundColor: colors.surface,
-                transform:
-                  pressed && !reducedMotion ? [{ scale: 0.96 }] : undefined,
-              },
+              { opacity: pressed ? 0.45 : 1 },
             ]}
             accessibilityRole="button"
             accessibilityLabel={
@@ -329,8 +323,10 @@ export default function AddEditSubscriptionScreen() {
                 : 'Cancel'
             }
           >
-            <AppIcon name="arrow-back" size={15} color={colors.text} />
-            <Text style={[styles.headerActionText, { color: colors.text }]}>
+            {!existing && effectiveStep === 'form' ? (
+              <AppIcon name="chevron-back" size={24} color={colors.accent} />
+            ) : null}
+            <Text style={[styles.headerActionText, { color: colors.accent }]}>
               {!existing && effectiveStep === 'form' ? 'Templates' : 'Cancel'}
             </Text>
           </Pressable>
@@ -367,7 +363,7 @@ export default function AddEditSubscriptionScreen() {
             <Text
               style={[
                 styles.stepIndicatorText,
-                { color: colors.textMuted, fontFamily: FONT_MONO },
+                { color: colors.textMuted, fontFamily: FONT_NUMERIC },
               ]}
             >
               STEP 1 OF 2 · PICK A SERVICE
@@ -418,11 +414,11 @@ export default function AddEditSubscriptionScreen() {
                 {
                   backgroundColor:
                     templateCategory === 'all'
-                      ? colors.inverseBg
+                      ? colors.accent
                       : colors.surface,
                   borderColor:
                     templateCategory === 'all'
-                      ? colors.inverseBg
+                      ? colors.accent
                       : colors.border,
                 },
               ]}
@@ -433,7 +429,7 @@ export default function AddEditSubscriptionScreen() {
                   {
                     color:
                       templateCategory === 'all'
-                        ? colors.inverseText
+                        ? colors.onAccent
                         : colors.text,
                   },
                 ]}
@@ -453,16 +449,16 @@ export default function AddEditSubscriptionScreen() {
                     styles.tplCatChip,
                     {
                       backgroundColor: active
-                        ? colors.inverseBg
+                        ? colors.accent
                         : colors.surface,
-                      borderColor: active ? colors.inverseBg : colors.border,
+                      borderColor: active ? colors.accent : colors.border,
                     },
                   ]}
                 >
                   <Text
                     style={[
                       styles.tplCatText,
-                      { color: active ? colors.inverseText : colors.text },
+                      { color: active ? colors.onAccent : colors.text },
                     ]}
                   >
                     {cat.label}
@@ -564,7 +560,7 @@ export default function AddEditSubscriptionScreen() {
                         style={[
                           styles.tplSub,
                           TABULAR_NUMS,
-                          { color: colors.textMuted, fontFamily: FONT_MONO },
+                          { color: colors.textMuted, fontFamily: FONT_NUMERIC },
                         ]}
                       >
                         {formatCurrency(tpl.defaultAmount, tpl.defaultCurrency)}
@@ -598,7 +594,7 @@ export default function AddEditSubscriptionScreen() {
               <Text
                 style={[
                   styles.stepIndicatorText,
-                  { color: colors.textMuted, fontFamily: FONT_MONO },
+                  { color: colors.textMuted, fontFamily: FONT_NUMERIC },
                 ]}
               >
                 STEP 2 OF 2 · CONFIRM DETAILS
@@ -636,7 +632,7 @@ export default function AddEditSubscriptionScreen() {
               suffix="/mo"
               style={[
                 styles.costMonthlyVal,
-                { color: colors.accentDark, fontFamily: FONT_MONO },
+                { color: colors.accentDark, fontFamily: FONT_NUMERIC },
               ]}
             />
           </View>
@@ -760,10 +756,10 @@ export default function AddEditSubscriptionScreen() {
                           styles.chip,
                           {
                             backgroundColor: active
-                              ? colors.inverseBg
+                              ? colors.accent
                               : colors.surfaceSubtle,
                             borderColor: active
-                              ? colors.inverseBg
+                              ? colors.accent
                               : colors.border,
                           },
                         ]}
@@ -772,8 +768,8 @@ export default function AddEditSubscriptionScreen() {
                           style={[
                             styles.chipText,
                             {
-                              fontFamily: FONT_MONO,
-                              color: active ? colors.inverseText : colors.text,
+                              fontFamily: FONT_NUMERIC,
+                              color: active ? colors.onAccent : colors.text,
                             },
                           ]}
                         >
@@ -826,10 +822,10 @@ export default function AddEditSubscriptionScreen() {
                           styles.chip,
                           {
                             backgroundColor: active
-                              ? colors.inverseBg
+                              ? colors.accent
                               : colors.surfaceSubtle,
                             borderColor: active
-                              ? colors.inverseBg
+                              ? colors.accent
                               : colors.border,
                           },
                         ]}
@@ -838,7 +834,7 @@ export default function AddEditSubscriptionScreen() {
                           style={[
                             styles.chipText,
                             {
-                              color: active ? colors.inverseText : colors.text,
+                              color: active ? colors.onAccent : colors.text,
                             },
                           ]}
                         >
@@ -883,7 +879,7 @@ export default function AddEditSubscriptionScreen() {
                         ? colors.danger
                         : colors.border,
                       color: colors.text,
-                      fontFamily: FONT_MONO,
+                      fontFamily: FONT_NUMERIC,
                     },
                   ]}
                 />
@@ -994,7 +990,7 @@ export default function AddEditSubscriptionScreen() {
                             ? colors.danger
                             : colors.border,
                           color: colors.text,
-                          fontFamily: FONT_MONO,
+                          fontFamily: FONT_NUMERIC,
                         },
                       ]}
                     />
@@ -1100,10 +1096,10 @@ export default function AddEditSubscriptionScreen() {
                               styles.chip,
                               {
                                 backgroundColor: active
-                                  ? colors.inverseBg
+                                  ? colors.accent
                                   : colors.surfaceSubtle,
                                 borderColor: active
-                                  ? colors.inverseBg
+                                  ? colors.accent
                                   : colors.border,
                               },
                             ]}
@@ -1113,7 +1109,7 @@ export default function AddEditSubscriptionScreen() {
                                 styles.chipText,
                                 {
                                   color: active
-                                    ? colors.inverseText
+                                    ? colors.onAccent
                                     : colors.text,
                                 },
                               ]}
@@ -1143,10 +1139,10 @@ export default function AddEditSubscriptionScreen() {
                               styles.chip,
                               {
                                 backgroundColor: active
-                                  ? colors.inverseBg
+                                  ? colors.accent
                                   : colors.surfaceSubtle,
                                 borderColor: active
-                                  ? colors.inverseBg
+                                  ? colors.accent
                                   : colors.border,
                               },
                             ]}
@@ -1156,7 +1152,7 @@ export default function AddEditSubscriptionScreen() {
                                 styles.chipText,
                                 {
                                   color: active
-                                    ? colors.inverseText
+                                    ? colors.onAccent
                                     : colors.text,
                                 },
                               ]}
@@ -1186,10 +1182,10 @@ export default function AddEditSubscriptionScreen() {
                               styles.chip,
                               {
                                 backgroundColor: active
-                                  ? colors.inverseBg
+                                  ? colors.accent
                                   : colors.surfaceSubtle,
                                 borderColor: active
-                                  ? colors.inverseBg
+                                  ? colors.accent
                                   : colors.border,
                               },
                             ]}
@@ -1199,7 +1195,7 @@ export default function AddEditSubscriptionScreen() {
                                 styles.chipText,
                                 {
                                   color: active
-                                    ? colors.inverseText
+                                    ? colors.onAccent
                                     : colors.text,
                                 },
                               ]}
@@ -1228,7 +1224,7 @@ export default function AddEditSubscriptionScreen() {
                           backgroundColor: colors.surfaceSubtle,
                           borderColor: colors.border,
                           color: colors.text,
-                          fontFamily: FONT_MONO,
+                          fontFamily: FONT_NUMERIC,
                         },
                       ]}
                     />
@@ -1316,7 +1312,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerBar: {
-    height: 58,
+    height: 52,
   },
   headerInner: {
     flex: 1,
@@ -1330,20 +1326,17 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   headerBackBtn: {
-    minHeight: 36,
-    paddingHorizontal: 11,
-    borderRadius: 9,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
   },
   headerActionText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 17,
+    fontWeight: '400',
   },
   headerTitle: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 17,
+    fontWeight: '600',
     textAlign: 'center',
     flex: 1,
   },

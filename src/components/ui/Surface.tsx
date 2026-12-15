@@ -66,6 +66,7 @@ const styles = StyleSheet.create({
     padding: 18,
   },
   divider: {
-    height: 1,
+    // 0.5pt on Retina, like UITableView separators
+    height: StyleSheet.hairlineWidth,
   },
 });

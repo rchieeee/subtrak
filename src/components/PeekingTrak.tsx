@@ -10,8 +10,10 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Svg, { Circle, Ellipse, G, Line, Path } from 'react-native-svg';
+import { tapFeedback } from '../lib/haptics';
 import { MOTION_SPRING, useReducedMotion } from '../theme/motion';
 import { FONT_SANS, useTheme, Z_INDEX } from '../theme/theme';
+import { useTrakIdle } from './trak/useTrakIdle';
 
 export type PeekingMood = 'chill' | 'calm' | 'curious' | 'alert' | 'celebrate';
 export type PeekingTone = 'neutral' | 'accent' | 'warning';
@@ -49,10 +51,12 @@ export function PeekingTrak({
 }: PeekingTrakProps) {
   const { colors, isDark } = useTheme();
   const reducedMotion = useReducedMotion();
+  const { blinking, idleGaze } = useTrakIdle(!reducedMotion);
 
   const [happyBlink, setHappyBlink] = useState(false);
   const [hovered, setHovered] = useState(false);
-  const [gaze, setGaze] = useState({ x: 0, y: 0 });
+  // null until a pointer moves (web); phones use idle glances instead
+  const [gaze, setGaze] = useState<{ x: number; y: number } | null>(null);
   const stageRef = useRef<React.ComponentRef<typeof View>>(null);
   const blinkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevMoodRef = useRef<PeekingMood>(mood);
@@ -171,6 +175,7 @@ export function PeekingTrak({
 
   const handlePress = () => {
     setHappyBlink(true);
+    tapFeedback();
     onInteract?.();
 
     if (!reducedMotion) {
@@ -217,17 +222,20 @@ export function PeekingTrak({
   };
 
   const effectiveMood: PeekingMood = happyBlink ? 'celebrate' : mood;
-  const activeGaze = reducedMotion ? { x: 0, y: 0 } : gaze;
+  const activeGaze = reducedMotion
+    ? { x: 0, y: 0 }
+    : gaze ?? { x: idleGaze.x * 2.8, y: idleGaze.y * 1.9 };
 
-  const furFill = isDark ? '#272623' : '#181715';
-  const furStroke = isDark ? '#66635C' : undefined;
-  const innerEar = isDark ? '#3D3B36' : '#2E2C28';
+  const furFill = isDark ? '#2C2C2E' : '#1C1C1E';
+  const furStroke = isDark ? '#636366' : undefined;
+  const innerEar = isDark ? '#48484A' : '#3A3A3C';
+  const whisker = isDark ? '#7C7C80' : '#AEAEB2';
   const eyeWhite = '#FFFFFF';
-  const pupilInk = '#181715';
+  const pupilInk = '#1C1C1E';
   const coralNose = '#FF8C73';
-  const pawShadow = isDark ? 'rgba(0, 0, 0, 0.45)' : 'rgba(20, 20, 19, 0.14)';
-  const amber = isDark ? '#FFB020' : '#D96B00';
-  const emerald = isDark ? '#10C97E' : '#059669';
+  const pawShadow = isDark ? 'rgba(0, 0, 0, 0.5)' : 'rgba(0, 0, 0, 0.12)';
+  const amber = isDark ? '#FF9F0A' : '#FF9500';
+  const emerald = isDark ? '#30D158' : '#34C759';
 
   const headWidth = compact ? 112 : 136;
   const headHeight = compact ? 52 : 62;
@@ -246,41 +254,30 @@ export function PeekingTrak({
   const combinedHeadY = Animated.add(breatheY, hopY);
   const combinedScale = Animated.multiply(tapScale, moodPop);
 
-  const pillBg =
-    tone === 'warning'
-      ? colors.warningSoft
-      : tone === 'accent'
-      ? colors.accentSoft
-      : colors.surface;
-  const pillBorder =
-    tone === 'warning'
-      ? colors.warningBorder
-      : tone === 'accent'
-      ? colors.accentBorder
-      : hovered
-      ? colors.borderStrong
-      : colors.border;
-  const badgeTint =
-    tone === 'warning'
-      ? colors.warning
-      : tone === 'accent'
-      ? colors.accentDark
-      : colors.textSecondary;
-  const dotTint =
+  const bubbleBg = isDark ? colors.surfaceElevated : colors.surface;
+  const titleTint =
     tone === 'warning'
       ? colors.warning
       : tone === 'accent'
       ? colors.accent
-      : colors.textMuted;
+      : colors.textSecondary;
 
-  const pillShadow: ViewStyle =
+  const bubbleShadow: ViewStyle =
     Platform.OS === 'web'
       ? ({
           boxShadow: isDark
-            ? '0 2px 10px rgba(0, 0, 0, 0.36)'
-            : '0 2px 10px rgba(20, 20, 19, 0.05)',
+            ? '0 6px 20px rgba(0, 0, 0, 0.5)'
+            : hovered
+            ? '0 1px 2px rgba(0, 0, 0, 0.06), 0 8px 22px rgba(0, 0, 0, 0.09)'
+            : '0 1px 2px rgba(0, 0, 0, 0.05), 0 6px 18px rgba(0, 0, 0, 0.06)',
         } as unknown as ViewStyle)
-      : {};
+      : {
+          shadowColor: '#000000',
+          shadowOpacity: isDark ? 0.4 : 0.08,
+          shadowRadius: 12,
+          shadowOffset: { width: 0, height: 4 },
+          elevation: 3,
+        };
 
   const decorativeProps =
     Platform.OS === 'web'
@@ -300,6 +297,14 @@ export function PeekingTrak({
     const rx = 108;
     const gx = activeGaze.x;
     const gy = activeGaze.y;
+    if (blinking) {
+      return (
+        <>
+          <Path d={`M ${lx - 7} 45.5 Q ${lx} 50 ${lx + 7} 45.5`} fill="none" stroke={eyeWhite} strokeWidth={3} strokeLinecap="round" />
+          <Path d={`M ${rx - 7} 45.5 Q ${rx} 50 ${rx + 7} 45.5`} fill="none" stroke={eyeWhite} strokeWidth={3} strokeLinecap="round" />
+        </>
+      );
+    }
     return (
       <>
         <Circle cx={lx} cy="45" r={rOuter} fill={eyeWhite} />
@@ -332,40 +337,35 @@ export function PeekingTrak({
           onHoverIn={() => setHovered(true)}
           onHoverOut={() => setHovered(false)}
           accessibilityRole="button"
-          accessibilityLabel={`Trak says: ${message}. Tap for next insight.`}
+          accessibilityLabel={`Trak says: ${pillText}. ${message}`}
+          accessibilityHint="Shows the next tip"
           style={({ pressed }) => [
-            styles.speechPill,
-            pillShadow,
+            styles.speechBubble,
+            bubbleShadow,
             {
-              backgroundColor: pillBg,
-              borderColor: pillBorder,
+              backgroundColor: bubbleBg,
               transform:
-                pressed && !reducedMotion ? [{ scale: 0.985 }] : undefined,
+                pressed && !reducedMotion ? [{ scale: 0.98 }] : undefined,
             },
           ]}
         >
-          <View style={[styles.speechDot, { backgroundColor: dotTint }]} />
-          <View style={styles.speechBadge}>
-            <Text
-              numberOfLines={1}
-              style={[styles.speechBadgeText, { color: badgeTint }]}
-            >
-              {pillText}
-            </Text>
-          </View>
+          <Text
+            numberOfLines={1}
+            style={[styles.speechTitle, { color: titleTint, fontFamily: FONT_SANS }]}
+          >
+            {pillText}
+          </Text>
           <Text
             numberOfLines={2}
-            style={[
-              styles.speechMessage,
-              {
-                color: tone === 'neutral' ? colors.text : badgeTint,
-                fontFamily: FONT_SANS,
-              },
-            ]}
+            style={[styles.speechMessage, { color: colors.text, fontFamily: FONT_SANS }]}
           >
             {message}
           </Text>
         </Pressable>
+        <View
+          pointerEvents="none"
+          style={[styles.speechTail, { backgroundColor: bubbleBg }]}
+        />
 
         {/* Peeking Head (Layered cleanly behind top border of card rim) */}
         <View style={styles.headAnchor} pointerEvents="box-none">
@@ -375,7 +375,8 @@ export function PeekingTrak({
             onHoverOut={() => setHovered(false)}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Tap Peeking Trak"
+            accessibilityLabel="Trak, the Subtrak cat"
+            accessibilityHint="Shows the next tip"
             style={styles.headHitTarget}
           >
             <View ref={stageRef} collapsable={false}>
@@ -423,7 +424,7 @@ export function PeekingTrak({
                       y1="52"
                       x2="45"
                       y2="54"
-                      stroke={isDark ? '#5C5952' : '#B5B0A6'}
+                      stroke={whisker}
                       strokeWidth={1.8}
                       strokeLinecap="round"
                     />
@@ -432,7 +433,7 @@ export function PeekingTrak({
                       y1="60"
                       x2="44"
                       y2="59"
-                      stroke={isDark ? '#5C5952' : '#B5B0A6'}
+                      stroke={whisker}
                       strokeWidth={1.8}
                       strokeLinecap="round"
                     />
@@ -441,7 +442,7 @@ export function PeekingTrak({
                       y1="52"
                       x2="135"
                       y2="54"
-                      stroke={isDark ? '#5C5952' : '#B5B0A6'}
+                      stroke={whisker}
                       strokeWidth={1.8}
                       strokeLinecap="round"
                     />
@@ -450,7 +451,7 @@ export function PeekingTrak({
                       y1="60"
                       x2="136"
                       y2="59"
-                      stroke={isDark ? '#5C5952' : '#B5B0A6'}
+                      stroke={whisker}
                       strokeWidth={1.8}
                       strokeLinecap="round"
                     />
@@ -704,38 +705,33 @@ const styles = StyleSheet.create({
   topStage: {
     alignItems: 'center',
     zIndex: 1,
-    gap: 6,
   },
-  speechPill: {
-    flexDirection: 'row',
+  speechBubble: {
     alignItems: 'center',
-    gap: 7,
-    maxWidth: '100%',
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    minHeight: 34,
+    maxWidth: 320,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 2,
   },
-  speechDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    flexShrink: 0,
-  },
-  speechBadge: {
-    flexShrink: 0,
-  },
-  speechBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: -0.1,
+  speechTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    lineHeight: 18,
   },
   speechMessage: {
-    fontSize: 12,
-    fontWeight: '500',
-    lineHeight: 16,
-    flexShrink: 1,
+    fontSize: 15,
+    fontWeight: '400',
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  speechTail: {
+    width: 12,
+    height: 12,
+    marginTop: -7,
+    marginBottom: 2,
+    borderRadius: 2,
+    transform: [{ rotate: '45deg' }],
   },
   headAnchor: {
     alignItems: 'center',

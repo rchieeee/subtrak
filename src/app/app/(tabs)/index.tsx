@@ -13,13 +13,10 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BrandLogo } from '../../../components/BrandLogo';
 import { CycleArcCard } from '../../../components/CycleArcCard';
 import { PeekingTrak } from '../../../components/PeekingTrak';
 import { ProPreviewModal } from '../../../components/ProPreviewModal';
 import { ServiceBadge } from '../../../components/ServiceBadge';
-import { SubtrakMascot } from '../../../components/SubtrakMascot';
-import { WeekChargeStrip } from '../../../components/WeekChargeStrip';
 import { AppIcon } from '../../../components/ui/AppIcon';
 import { Button } from '../../../components/ui/Button';
 import { CollapsibleSection } from '../../../components/ui/CollapsibleSection';
@@ -39,7 +36,10 @@ import {
   formatCountdownLabel,
   formatCurrency,
   formatCycleLabel,
+  formatFriendlyDate,
+  getTodayLocalDateString,
   normalizeToMonthly,
+  parseLocalDate,
 } from '../../../lib/money';
 import {
   buildPreviewSubscriptions,
@@ -51,11 +51,12 @@ import {
 import { useSubscriptionStore } from '../../../store/useSubscriptionStore';
 import { useIsHydrated, useReducedMotion } from '../../../theme/motion';
 import {
-  FONT_MONO,
+  FONT_NUMERIC,
   FONT_SANS,
   getCardElevation,
   RADIUS,
   TABULAR_NUMS,
+  TYPE_RULES,
   useTheme,
   Z_INDEX,
 } from '../../../theme/theme';
@@ -317,14 +318,20 @@ export default function DashboardScreen() {
   const onboardingPeekMessage = pokeBannerActive
     ? getTrakPokeReply(selectedCount, pokeCount)
     : selectedCount === 0
-    ? `${trakState.headline} — dial reacts live`
+    ? trakState.caption
     : `${trakState.headline} · ${formatCurrency(
         previewTotals.yearlyTotal,
         homeCurrency
-      )}/yr`;
+      )} a year`;
 
   const floatingDockBottom = Math.max(80, insets.bottom + 76);
-  const scrollPaddingTop = isDesktopNav ? 80 : insets.top + 68;
+  const scrollPaddingTop = isDesktopNav ? 84 : insets.top + 12;
+
+  const todayLabel = (() => {
+    if (!hydrated) return ' ';
+    const d = parseLocalDate(getTodayLocalDateString());
+    return `${WEEKDAY_NAMES[d.getDay()]}, ${MONTH_NAMES[d.getMonth()]} ${d.getDate()}`;
+  })();
   const scrollPaddingBottom = isDesktopNav
     ? 56
     : showQuickOnboarding && !isSplitStudio
@@ -392,7 +399,7 @@ export default function DashboardScreen() {
             style={[
               styles.selectedCountMono,
               TABULAR_NUMS,
-              { color: colors.textMuted, fontFamily: FONT_MONO },
+              { color: colors.textMuted, fontFamily: FONT_NUMERIC },
             ]}
           >
             {selectedCount} selected
@@ -659,6 +666,42 @@ export default function DashboardScreen() {
           ]}
           showsVerticalScrollIndicator={false}
         >
+          <View style={styles.largeTitleRow}>
+            <View style={styles.largeTitleText}>
+              <Text
+                numberOfLines={1}
+                style={[styles.largeTitleEyebrow, TABULAR_NUMS, { color: colors.textSecondary }]}
+              >
+                {todayLabel}
+              </Text>
+              <Text
+                accessibilityRole="header"
+                numberOfLines={1}
+                style={[TYPE_RULES.h1, { color: colors.text }]}
+              >
+                {showQuickOnboarding ? 'Welcome' : 'Overview'}
+              </Text>
+            </View>
+            {!showQuickOnboarding && !isDesktopNav ? (
+              <Pressable
+                onPress={handleOpenAdd}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Add subscription"
+                style={({ pressed }) => [
+                  styles.addCircle,
+                  {
+                    backgroundColor: colors.accent,
+                    opacity: pressed ? 0.7 : 1,
+                    transform: pressed && !reducedMotion ? [{ scale: 0.94 }] : undefined,
+                  },
+                ]}
+              >
+                <AppIcon name="add" size={22} color={isDark ? '#04210E' : '#FFFFFF'} />
+              </Pressable>
+            ) : null}
+          </View>
+
           {/* Unified First-Run Onboarding Studio (Big Peeking Trak + Live Bill Radar) */}
           {showQuickOnboarding ? (
             isSplitStudio ? (
@@ -720,14 +763,6 @@ export default function DashboardScreen() {
             )
           ) : (
             <>
-              {/* 7-Day Renewal Strip */}
-              {subscriptions.length > 0 ? (
-                <WeekChargeStrip
-                  subscriptions={subscriptions}
-                  homeCurrency={homeCurrency}
-                />
-              ) : null}
-
               {/* Big Interactive Peeking Trak Perched on Live Cycle Arc Card */}
               <PeekingTrak
                 mood={overviewTrak.mood}
@@ -749,78 +784,37 @@ export default function DashboardScreen() {
                 />
               </PeekingTrak>
 
-              {/* Ending Trials Alert Section */}
+              {/* Trials about to bill */}
               {totals.upcomingTrials.length > 0 ? (
                 <View style={styles.sectionBlock}>
                   <View style={styles.sectionHeaderOutside}>
-                    <Text
-                      style={[
-                        styles.outsideHeading,
-                        { color: colors.textSecondary },
-                      ]}
-                    >
-                      Ending trials
-                    </Text>
-                    <Text
-                      style={[
-                        styles.outsideMeta,
-                        TABULAR_NUMS,
-                        { color: colors.warning, fontFamily: FONT_MONO },
-                      ]}
-                    >
-                      {totals.upcomingTrials.length} active
+                    <Text accessibilityRole="header" style={[styles.outsideHeading, { color: colors.text }]}>
+                      {totals.upcomingTrials.length === 1 ? 'Trial ending' : 'Trials ending'}
                     </Text>
                   </View>
 
                   <View
                     style={[
-                      styles.trialBox,
-                      {
-                        backgroundColor: colors.warningSoft,
-                        borderColor: colors.warningBorder,
-                      },
+                      styles.groupedListCard,
+                      { backgroundColor: colors.surface },
+                      getCardElevation(isDark),
                     ]}
                   >
-                    <View style={styles.trialIntroRow}>
-                      <SubtrakMascot mood="alert" size={36} interactive />
-                      <Text
-                        style={[
-                          styles.trialBannerSub,
-                          { color: colors.warning },
-                        ]}
-                      >
-                        Cancel before trial ends to avoid auto-billing
-                      </Text>
-                    </View>
-
-                    <HairlineDivider />
-
                     {totals.upcomingTrials.map((item, idx) => {
                       const rowKey = `trial-${item.subscription.id}`;
                       const hovered = hoveredRowKey === rowKey;
                       return (
                         <React.Fragment key={item.subscription.id}>
-                          {idx > 0 ? <HairlineDivider insetLeft={62} /> : null}
+                          {idx > 0 ? <HairlineDivider insetLeft={66} /> : null}
                           <Pressable
-                            onPress={() =>
-                              router.push(
-                                `/app/detail?id=${item.subscription.id}`
-                              )
-                            }
+                            onPress={() => router.push(`/app/detail?id=${item.subscription.id}`)}
                             onHoverIn={() => setHoveredRowKey(rowKey)}
-                            onHoverOut={() =>
-                              setHoveredRowKey((curr) =>
-                                curr === rowKey ? null : curr
-                              )
-                            }
+                            onHoverOut={() => setHoveredRowKey((curr) => (curr === rowKey ? null : curr))}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${item.subscription.name} trial ends ${formatCountdownLabel(item.daysUntil).toLowerCase()}, then bills ${formatCurrency(item.homeAmount, homeCurrency)}. Review`}
                             style={({ pressed }) => [
                               styles.cleanRow,
-                              {
-                                backgroundColor:
-                                  pressed || hovered
-                                    ? 'rgba(0,0,0,0.03)'
-                                    : 'transparent',
-                              },
+                              { backgroundColor: pressed || hovered ? colors.surfaceSubtle : 'transparent' },
                             ]}
                           >
                             <ServiceBadge
@@ -828,43 +822,20 @@ export default function DashboardScreen() {
                               name={item.subscription.name}
                               iconText={item.subscription.iconText}
                               color={item.subscription.color}
-                              size={36}
+                              size={38}
                             />
                             <View style={styles.rowMain}>
-                              <Text
-                                numberOfLines={1}
-                                style={[styles.rowName, { color: colors.text }]}
-                              >
+                              <Text numberOfLines={1} style={[styles.rowName, { color: colors.text }]}>
                                 {item.subscription.name}
                               </Text>
-                              <Text
-                                style={[
-                                  styles.rowMeta,
-                                  TABULAR_NUMS,
-                                  { color: colors.warning },
-                                ]}
-                              >
-                                Ends{' '}
-                                {formatCountdownLabel(
-                                  item.daysUntil
-                                ).toLowerCase()}{' '}
-                                · {formatCurrency(item.homeAmount, homeCurrency)}
+                              <Text numberOfLines={1} style={[styles.rowMeta, TABULAR_NUMS, { color: colors.warning }]}>
+                                Ends {formatCountdownLabel(item.daysUntil).toLowerCase()} · then{' '}
+                                {formatCurrency(item.homeAmount, homeCurrency)}
                               </Text>
                             </View>
                             <View style={styles.reviewAction}>
-                              <Text
-                                style={[
-                                  styles.reviewLabel,
-                                  { color: colors.warning },
-                                ]}
-                              >
-                                Review
-                              </Text>
-                              <AppIcon
-                                name="chevron-forward"
-                                size={14}
-                                color={colors.warning}
-                              />
+                              <Text style={[styles.reviewLabel, { color: colors.accent }]}>Review</Text>
+                              <AppIcon name="chevron-forward" size={14} color={colors.textMuted} />
                             </View>
                           </Pressable>
                         </React.Fragment>
@@ -878,12 +849,13 @@ export default function DashboardScreen() {
               <View style={styles.sectionBlock}>
                 <View style={styles.sectionHeaderOutside}>
                   <Text
+                    accessibilityRole="header"
                     style={[
                       styles.outsideHeading,
-                      { color: colors.textSecondary },
+                      { color: colors.text },
                     ]}
                   >
-                    Upcoming in 30 days
+                    Coming up
                   </Text>
                   <Pressable
                     onPress={() => router.push('/app/calendar')}
@@ -894,16 +866,11 @@ export default function DashboardScreen() {
                     <Text
                       style={[
                         styles.sectionLinkText,
-                        { color: colors.textSecondary },
+                        { color: colors.accent },
                       ]}
                     >
                       Calendar
                     </Text>
-                    <AppIcon
-                      name="chevron-forward"
-                      size={13}
-                      color={colors.textMuted}
-                    />
                   </Pressable>
                 </View>
 
@@ -1001,11 +968,11 @@ export default function DashboardScreen() {
                                     TABULAR_NUMS,
                                     {
                                       color: colors.textMuted,
-                                      fontFamily: FONT_MONO,
+                                      fontFamily: FONT_NUMERIC,
                                     },
                                   ]}
                                 >
-                                  {item.effectiveDate}
+                                  {formatFriendlyDate(item.effectiveDate)}
                                 </Text>
                               </View>
                             </Pressable>
@@ -1022,18 +989,15 @@ export default function DashboardScreen() {
                 <View style={styles.sectionBlock}>
                   <View style={styles.sectionHeaderOutside}>
                     <Text
+                      accessibilityRole="header"
                       style={[
                         styles.outsideHeading,
-                        { color: colors.textSecondary },
+                        { color: colors.text },
                       ]}
                     >
                       By category
                     </Text>
-                    <Text
-                      style={[styles.outsideMeta, { color: colors.textMuted }]}
-                    >
-                      Tap to inspect
-                    </Text>
+
                   </View>
 
                   <View
@@ -1085,7 +1049,7 @@ export default function DashboardScreen() {
                                     TABULAR_NUMS,
                                     {
                                       color: colors.textMuted,
-                                      fontFamily: FONT_MONO,
+                                      fontFamily: FONT_NUMERIC,
                                     },
                                   ]}
                                 >
@@ -1126,10 +1090,7 @@ export default function DashboardScreen() {
                                   styles.barFill,
                                   {
                                     width: `${Math.max(4, cat.percentage)}%`,
-                                    backgroundColor:
-                                      idx === 0
-                                        ? colors.accent
-                                        : colors.inverseBg,
+                                    backgroundColor: meta.color,
                                   },
                                 ]}
                               />
@@ -1253,65 +1214,15 @@ export default function DashboardScreen() {
         </ScrollView>
       </BlurTargetView>
 
-      {/* Sticky Apple Translucent Top Bar (Mobile & Tablet) */}
-      {!isDesktopNav ? (
+      {/* Blur behind the status bar so scrolled content stays legible */}
+      {!isDesktopNav && insets.top > 0 ? (
         <FrostedSurface
           variant="bar"
           borderEdges="bottom"
           blurTarget={androidBlurTarget}
-          style={[
-            styles.mobileTopBarOverlay,
-            webFixedStyle,
-            { paddingTop: insets.top },
-          ]}
+          style={[styles.statusBarBlur, { height: insets.top }]}
         >
-          <View
-            style={[
-              styles.mobileTopBarInner,
-              { paddingHorizontal: isCompact ? 14 : 20 },
-            ]}
-          >
-            <Pressable
-              onPress={() => router.push('/')}
-              style={styles.logoTap}
-              accessibilityRole="link"
-              accessibilityLabel="Go to Subtrak home page"
-            >
-              <BrandLogo size="sm" />
-            </Pressable>
-            <View style={styles.mobileHeaderRight}>
-              {totals.yearlySavings > 0 ? (
-                <Pressable
-                  onPress={() => router.push('/app/settings')}
-                  accessibilityRole="button"
-                  style={[
-                    styles.mobileStashBadge,
-                    {
-                      backgroundColor: colors.accentSoft,
-                      borderColor: colors.accentBorder,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.mobileStashText,
-                      TABULAR_NUMS,
-                      { color: colors.accentDark },
-                    ]}
-                  >
-                    +{formatCurrency(totals.yearlySavings, homeCurrency)}
-                  </Text>
-                </Pressable>
-              ) : null}
-              <Button
-                label="New"
-                leftIcon="add"
-                size="sm"
-                variant="primary"
-                onPress={handleOpenAdd}
-              />
-            </View>
-          </View>
+          {null}
         </FrostedSurface>
       ) : null}
 
@@ -1398,6 +1309,12 @@ export default function DashboardScreen() {
   );
 }
 
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
 const styles = StyleSheet.create({
   safe: {
     flex: 1,
@@ -1408,7 +1325,39 @@ const styles = StyleSheet.create({
   scrollContent: {
     width: '100%',
     alignSelf: 'center',
-    gap: 18,
+    gap: 24,
+  },
+  largeTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginBottom: -6,
+  },
+  largeTitleText: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  largeTitleEyebrow: {
+    fontSize: 13,
+    fontWeight: '600',
+    lineHeight: 18,
+    textTransform: 'uppercase',
+  },
+  addCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  statusBarBlur: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: Z_INDEX.sticky,
   },
   mobileTopBarOverlay: {
     position: 'absolute',
@@ -1681,7 +1630,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   sectionBlock: {
-    gap: 8,
+    gap: 10,
   },
   sectionHeaderOutside: {
     flexDirection: 'row',
@@ -1690,9 +1639,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   outsideHeading: {
-    fontSize: 13,
-    fontWeight: '600',
-    letterSpacing: -0.1,
+    fontSize: 20,
+    fontWeight: '700',
+    lineHeight: 25,
   },
   outsideMeta: {
     fontSize: 12,
@@ -1704,8 +1653,8 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   sectionLinkText: {
-    fontSize: 13,
-    fontWeight: '500',
+    fontSize: 15,
+    fontWeight: '400',
   },
   trialBox: {
     borderRadius: RADIUS.outer,
@@ -1732,8 +1681,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 13,
-    paddingHorizontal: 14,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    minHeight: 60,
   },
   rowMain: {
     flex: 1,
@@ -1741,12 +1691,14 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   rowName: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '600',
+    lineHeight: 21,
   },
   rowMeta: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '400',
+    lineHeight: 19,
   },
   reviewAction: {
     flexDirection: 'row',
@@ -1762,11 +1714,13 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   rowPrice: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '600',
+    lineHeight: 21,
   },
   rowDate: {
-    fontSize: 11,
+    fontSize: 14,
+    lineHeight: 19,
   },
   catCard: {
     borderRadius: RADIUS.outer,
@@ -1794,8 +1748,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   catLabel: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '500',
     flexShrink: 1,
   },
   catCount: {

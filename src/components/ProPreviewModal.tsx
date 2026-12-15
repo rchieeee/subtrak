@@ -11,7 +11,7 @@ import { useToast } from '../context/ToastContext';
 import { FREE_ACTIVE_LIMIT, PRO_FEATURES } from '../lib/entitlements';
 import { useSubscriptionStore } from '../store/useSubscriptionStore';
 import {
-  FONT_MONO,
+  FONT_NUMERIC,
   FONT_SANS,
   RADIUS,
   useTheme,
@@ -83,7 +83,7 @@ export function ProPreviewModal({
               <Text
                 style={[
                   styles.badgeText,
-                  { color: colors.accentDark, fontFamily: FONT_MONO },
+                  { color: colors.accentDark, fontFamily: FONT_NUMERIC },
                 ]}
               >
                 Early bird $49

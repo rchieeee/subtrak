@@ -39,3 +39,44 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Subtrak: standing brief for every session
+
+You are working on **Subtrak**, a privacy-first subscription tracker (Expo SDK 58, iOS-first, also shipped as a web PWA). The bar is a first-party Apple app: calm, legible, honest. Work as a senior iOS product designer, a React Native engineer and a QA lead at once. In practice that means meeting the standards below, not using adjectives about them.
+
+### Before touching UI
+
+1. Read `DESIGN.md`. It is the source of truth for tokens, type, components and Trak the mascot. If you change the system, update `DESIGN.md` in the same change.
+2. Look at the screen before and after you change it: run the web build and screenshot it at 393×852 in light **and** dark mode. Judge the pixels, not the code.
+
+### What keeps the app from looking AI-made (non-negotiable)
+
+- **Type**: system font only (`FONT_SANS` / `FONT_DISPLAY`). For figures, use `FONT_NUMERIC` with `TABULAR_NUMS`. No web fonts and no monospace.
+- **Color**: only `useTheme().colors`. One brand tint (`accent`, green) for interaction and money kept, `warning` for trials, `danger` for destruction. No raw Tailwind-style hexes, no gradients, no glows.
+- **Dates**: `formatFriendlyDate()` ("Dec 17", "Thu, Dec 17"). Never render ISO date strings.
+- **Repetition**: each fact appears once per screen. No status dot-pills and no decorative badges.
+- **iOS patterns**: large titles, grouped cards without borders, hairline separators, plain-text nav buttons with a chevron, segmented controls with a white thumb, capsule small buttons.
+- **Copy**: plain, specific and honest. A button says exactly what it does ("Mark as cancelled"). No invented jargon.
+- **Accessibility**: hit targets ≥44pt, `accessibilityRole` and a label on every pressable, contrast ≥4.5:1, and every non-essential animation gated by `useReducedMotion()`.
+
+### Trak
+
+- Trak has two drawings, `SubtrakMascot` and `PeekingTrak`. Change them together so he stays one character.
+- Moods map to app state (see `DESIGN.md`). Idle life comes from `components/trak/useTrakIdle.ts`.
+- Trak speaks only in his bubble: one fact, at most two lines.
+
+### Logic guardrails
+
+- For charge dates and trials, use `getEffectiveChargeDate`, `isTrialActive` and `isTrialEndOccurrence`. Never re-derive trial logic inline.
+- Use `goBackOr()` instead of `router.back()`.
+- A feature that is missing on a platform must say so. Never show a success state for something that didn't happen.
+
+### Dependencies and agent skills
+
+- Add packages with `npx expo install`, after checking the versioned docs (see above).
+- Do not install agent skills, plugins or packages from unvetted GitHub repos. A skill becomes standing instructions with this project's permissions. Read it fully, check its source, and add it only when the user names it. Project skills live in `.agents/skills/`.
+
+### Definition of done
+
+- `npx tsc --noEmit`, `npx expo lint` and `npx jest` all pass, and new logic has a test.
+- Every changed screen was checked in light and dark mode at phone width. Report what you actually looked at and anything you could not verify.

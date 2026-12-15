@@ -74,19 +74,19 @@ export function FrostedSurface({
 
   const webBg = isDark
     ? variant === 'bar'
-      ? 'rgba(14, 14, 13, 0.80)'
+      ? 'rgba(0, 0, 0, 0.72)'
       : variant === 'dock'
-      ? 'rgba(22, 22, 20, 0.88)'
-      : 'rgba(22, 22, 20, 0.80)'
+      ? 'rgba(28, 28, 30, 0.86)'
+      : 'rgba(28, 28, 30, 0.74)'
     : variant === 'bar'
-    ? 'rgba(247, 246, 243, 0.78)'
+    ? 'rgba(242, 242, 247, 0.80)'
     : variant === 'dock'
     ? 'rgba(255, 255, 255, 0.88)'
     : 'rgba(255, 255, 255, 0.78)';
 
   const borderColor = isDark
-    ? 'rgba(255, 255, 255, 0.11)'
-    : 'rgba(20, 20, 19, 0.09)';
+    ? 'rgba(255, 255, 255, 0.10)'
+    : 'rgba(0, 0, 0, 0.08)';
 
   const borderStyle = resolveBorderStyles(resolvedEdges, borderColor);
 
@@ -101,8 +101,8 @@ export function FrostedSurface({
       ...(isFloating
         ? {
             boxShadow: isDark
-              ? 'inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 12px 32px rgba(0, 0, 0, 0.52), 0 2px 8px rgba(0, 0, 0, 0.34)'
-              : 'inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 10px 30px rgba(20, 20, 19, 0.10), 0 2px 6px rgba(20, 20, 19, 0.05)',
+              ? 'inset 0 0.5px 0 rgba(255, 255, 255, 0.12), 0 8px 28px rgba(0, 0, 0, 0.5)'
+              : 'inset 0 0.5px 0 rgba(255, 255, 255, 0.9), 0 8px 28px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.04)',
           }
         : {}),
     } as unknown as ViewStyle;
@@ -136,7 +136,7 @@ export function FrostedSurface({
 
   const nativeShadowStyle: ViewStyle = isFloating
     ? {
-        shadowColor: '#141413',
+        shadowColor: '#000000',
         shadowOpacity: isDark ? 0.42 : 0.12,
         shadowRadius: 18,
         shadowOffset: { width: 0, height: 8 },
@@ -147,8 +147,8 @@ export function FrostedSurface({
   // Ensures WCAG AA legibility on Android devices without real-time BlurTargetView capture
   const nativeOverlayFill = isDark
     ? Platform.OS === 'android' && !blurTarget
-      ? 'rgba(22, 22, 20, 0.88)'
-      : 'rgba(22, 22, 20, 0.46)'
+      ? 'rgba(28, 28, 30, 0.88)'
+      : 'rgba(28, 28, 30, 0.46)'
     : Platform.OS === 'android' && !blurTarget
     ? 'rgba(255, 255, 255, 0.88)'
     : 'rgba(255, 255, 255, 0.50)';

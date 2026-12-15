@@ -161,14 +161,12 @@ export function SegmentedControl<T extends string>({
     });
   };
 
-  const trackBg =
-    variant === 'elevated' ? colors.surfaceSubtle : colors.surfaceStrong;
-  const trackBorder =
-    variant === 'elevated' ? colors.border : 'transparent';
-  const activeBg =
-    variant === 'elevated' ? colors.surface : colors.inverseBg;
-  const activeBorder =
-    variant === 'elevated' ? colors.borderStrong : 'transparent';
+  // UISegmentedControl: tertiary-fill track, white (light) / gray (dark) thumb.
+  // Both variants share it; "elevated" stays as an alias for older call sites.
+  const trackBg = isDark ? 'rgba(118, 118, 128, 0.24)' : 'rgba(118, 118, 128, 0.12)';
+  const trackBorder = 'transparent';
+  const activeBg = isDark ? '#636366' : '#FFFFFF';
+  const activeBorder = isDark ? 'transparent' : 'rgba(0, 0, 0, 0.04)';
 
   const tabHeight = size === 'sm' ? 28 : 32;
   const fontSize = size === 'sm' ? 12 : 13;
@@ -182,7 +180,7 @@ export function SegmentedControl<T extends string>({
         {
           backgroundColor: trackBg,
           borderColor: trackBorder,
-          borderWidth: variant === 'elevated' ? 1 : 0,
+          borderWidth: 0,
         },
         fullWidth && styles.fullWidth,
         style,
@@ -198,17 +196,23 @@ export function SegmentedControl<T extends string>({
             {
               backgroundColor: activeBg,
               borderColor: activeBorder,
-              borderWidth: variant === 'elevated' ? 1 : 0,
+              borderWidth: isDark ? 0 : 0.5,
               left: thumbX,
               width: thumbW,
               height: thumbH,
-              ...(variant === 'elevated' && Platform.OS === 'web'
+              ...(Platform.OS === 'web'
                 ? ({
                     boxShadow: isDark
                       ? '0 1px 2px rgba(0,0,0,0.3)'
-                      : '0 1px 2px rgba(20,20,19,0.06)',
+                      : '0 3px 8px rgba(0,0,0,0.12), 0 3px 1px rgba(0,0,0,0.04)',
                   } as unknown as ViewStyle)
-                : {}),
+                : {
+                    shadowColor: '#000000',
+                    shadowOpacity: isDark ? 0 : 0.12,
+                    shadowRadius: 4,
+                    shadowOffset: { width: 0, height: 2 },
+                    elevation: 1,
+                  }),
             },
           ]}
         />
@@ -218,9 +222,7 @@ export function SegmentedControl<T extends string>({
         const active = opt.key === value;
         const hovered = hoveredKey === opt.key;
         const textColor = active
-          ? variant === 'elevated'
-            ? colors.text
-            : colors.inverseText
+          ? colors.text
           : hovered
           ? colors.text
           : colors.textSecondary;
@@ -268,12 +270,7 @@ export function SegmentedControl<T extends string>({
                     styles.countText,
                     TABULAR_NUMS,
                     {
-                      color: active
-                        ? variant === 'elevated'
-                          ? colors.textMuted
-                          : colors.inverseText
-                        : colors.textMuted,
-                      opacity: active && variant === 'inverse' ? 0.78 : 1,
+                      color: colors.textMuted,
                     },
                   ]}
                 >

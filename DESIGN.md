@@ -1,90 +1,165 @@
 ---
-version: 3.1
+version: 4.0
 name: Subtrak
-description: Precision Warm Neutral design system — calm editorial craft, WCAG AA contrast, Shipbits motion & interaction rigor, and pre-renewal alert clarity.
+description: Apple-native design system. System font, iOS semantic colors, grouped inset lists, one green brand tint, honest copy, and Trak the cat.
 colors:
-  page-default: "#F7F6F3"
-  surface-default: "#FFFFFF"
-  surface-subtle: "#F2F1ED"
-  surface-strong: "#EAE8E2"
-  fill-inverse: "#141413"
-  content-primary: "#141413"
-  content-secondary: "#5E5C56"
-  content-muted: "#6B6860"
-  content-inverse: "#FFFFFF"
-  line-default: "#E6E4DD"
-  line-strong: "#D5D2C9"
-  accent-savings: "#059669"
-  warning-trial: "#B45309"
-  danger-destructive: "#DC2626"
+  light:
+    background: "#F2F2F7"        # systemGroupedBackground
+    surface: "#FFFFFF"           # secondarySystemGroupedBackground
+    surface-subtle: "#F2F2F7"
+    surface-strong: "#E5E5EA"
+    separator: "#C6C6C8"         # hairline on native, #E5E5EA at 1px on web
+    label: "#000000"
+    label-secondary: "#6C6C70"   # darker than iOS secondaryLabel so 13pt text passes AA
+    label-muted: "#737378"
+    tint: "#248A3D"              # accessible systemGreen; interaction + money kept
+    on-tint: "#FFFFFF"
+    warning: "#B35000"           # trials, upcoming charges
+    danger: "#D70015"            # destructive only
+  dark:
+    background: "#000000"
+    surface: "#1C1C1E"
+    surface-elevated: "#2C2C2E"
+    separator: "#38383A"
+    label: "#FFFFFF"
+    label-secondary: "#AEAEB2"
+    tint: "#30D158"
+    on-tint: "#04210E"
+    warning: "#FF9F0A"
+    danger: "#FF453A"
+  category:                      # Apple system colors, one per category
+    entertainment: "#FF3B30"
+    music: "#FF2D55"
+    ai_productivity: "#5856D6"
+    cloud_tech: "#007AFF"
+    gaming: "#AF52DE"
+    fitness_health: "#FF9500"
+    news_learning: "#A2845E"
+    utilities: "#30B0C7"
+    other: "#8E8E93"
+typography:
+  family: system (SF Pro on Apple platforms; -apple-system stack on web)
+  figures: same family with tabular-nums (FONT_NUMERIC + TABULAR_NUMS)
+  large-title: { size: 34, weight: 700, line: 41 }
+  section-title: { size: 20, weight: 700, line: 25 }
+  headline: { size: 17, weight: 600 }
+  row-title: { size: 16, weight: 600, line: 21 }
+  body: { size: 15, weight: 400, line: 20 }
+  footnote: { size: 13, weight: 400, line: 18 }
+radius:
+  card: 14
+  control: 10
+  button-md: 12
+  button-lg: 14
+  button-sm: capsule
+  modal: 22
 motion:
   press: 110ms
-  swap: 150ms
-  exit: 160ms
   enter: 200ms
   move: 220ms
-  panel: 230ms
-  toastEnter: 240ms
-  toastExit: 180ms
-typography:
-  sans:
-    fontFamily: Plus Jakarta Sans
-  mono:
-    fontFamily: JetBrains Mono
-  h1:
-    fontFamily: Plus Jakarta Sans
-    fontSize: 36px
-    fontWeight: 700
-    lineHeight: 1.16
-    letterSpacing: -1.1px
-  h2:
-    fontFamily: Plus Jakarta Sans
-    fontSize: 22px
-    fontWeight: 700
-    lineHeight: 1.27
-    letterSpacing: -0.55px
-  section:
-    fontFamily: Plus Jakarta Sans
-    fontSize: 14px
-    fontWeight: 600
-    lineHeight: 1.4
-  body:
-    fontFamily: Plus Jakarta Sans
-    fontSize: 14px
-    fontWeight: 500
-    lineHeight: 1.5
-  meta:
-    fontFamily: Plus Jakarta Sans
-    fontSize: 12px
-    fontWeight: 500
-    lineHeight: 1.4
-rounded:
-  sm: 6px
-  outer: 16px
-  inner: 10px
-  control: 10px
-  modal: 20px
-  pill: 999px
+  spring-snappy: { tension: 340, friction: 28 }
 ---
 
-## Overview
+# Subtrak design system (v4)
 
-**Precision Warm Neutral (v3.1)** combines warm editorial restraint (`#F7F6F3` canvas light / `#0E0E0D` dark) with crisp `1px` architectural borders, unified hairline-divided containers (zero nested card-inside-card stacks), **Plus Jakarta Sans** (`400`–`700`) typography, WCAG AA contrast (`#6B6860` light muted / `#8F8C84` dark muted, >= 4.5:1 on surfaces), and **Emerald (`#059669` / `#10B981`)** reserved strictly for savings and confirmation cues.
+The bar is a first-party Apple app: calm, legible, honest. If a choice would look
+at home in Settings, Wallet or Health, it is probably right. If it would look at
+home on a SaaS landing page template, it is probably wrong.
 
-## Shipbits System Principles
+Tokens live in `src/theme/theme.tsx`. Read colors only through `useTheme().colors`.
 
-- **Better Interface:** Clear reading order (price, billing cadence, action), recognizable controls with explicit count/status labels, progressive disclosure (`CollapsibleSection` for category breakdowns & optional form details), Von Restorff priority separation (`Snip & save` win vs `Delete permanently`), and reflow-safe `minWidth: 0` wrapping down to `320px`.
-- **Better Animations:** Calibrated timings (`src/theme/motion.ts`), stationary outer hit targets (`Button` scales only the inner graphic to `0.97` over `110ms`), sliding `SegmentedControl` thumbs (`220ms` interruptible ease-in-out), directional `RollingNumber` tabular digits, `SymbolSwap` fixed-box crossfades, and strict `useReducedMotion` compliance.
-- **Better Interactions:** Universal Undo recovery (`ToastProvider` + `ToastStack` anchored cleanly above bottom tabs with pause-on-hover and single-invocation Undo for cancel, delete, check-in, payment tag removal, sample load, and reset), accessible focus capture & return on modals (`AnimatedModalShell`), explicit error icons beside field errors (`FormField`), and touch/keyboard parity (`Undo` always visible on snipped stubs).
+## Principles
 
-## Structural & Craft Rules
+1. **Say each fact once per screen.** The Overview used to show the same trial four
+   times. Pick the one place a fact belongs and remove the echoes.
+2. **Plain, specific, honest copy.** Buttons say what they actually do. Subtrak
+   cannot cancel a subscription with the provider, so the action is
+   "Mark as cancelled", never "Snip & save". No coined jargon ("bill radar",
+   "ledger studio") in UI text.
+3. **Dates the way people say them.** Use `formatFriendlyDate()`: "Dec 17",
+   "Thu, Dec 17", "Jan 2, 2027". Raw `YYYY-MM-DD` never reaches the screen.
+4. **One accent.** Green (`accent`) marks what you can tap and money you kept.
+   Orange (`warning`) means a trial or charge is close. Red (`danger`) only
+   destroys. Everything else is gray.
+5. **Hierarchy through type and space, not decoration.** No status dot-pills, no
+   gradients, no glows, no glossy inset shadows, no borders around cards.
 
-- **Zero curved dividers:** Rows never combine `borderRadius` with `borderBottomWidth`. All list items sit inside `overflow: 'hidden'` cards separated by straight `HairlineDivider` elements (inset past badges on subscription/timeline lists).
-- **Disciplined radii:** `outer: 16`, `inner: 10`, `control: 10`, `segmentOuter: 10`, `segmentInner: 7`, `modal: 20`. Reserve `999px` pill radius strictly for compact status pills.
-- **Outside headings:** Grouped lists use quiet `13px` `'600'` labels above the container (`Upcoming in 30 days`, `By category`, `Preferences`, `Data & backup`).
-- **Pre-renewal alerts:** Featured interactively in `RenewalAlertShowcase.tsx` on the Landing Hero (`7d before` | `3d before` | `Tomorrow` | `Due today` + live catch demo) and backed by real RFC 5545 `.ics` Calendar alarms (`src/lib/calendarAlert.ts`) in `detail.tsx`.
+## Layout and components
 
-## Mascot — Trak
+- **Screens**: tab roots use a large title (34/700) at the top of the scroll
+  content, with an optional uppercase date eyebrow and one circular tinted `+`
+  action. Pushed screens use a 52pt nav bar: `‹ Back` in tint on the left
+  (`chevron-back`, 17 regular), centered 17/600 title, plain tint action on the
+  right.
+- **Sections**: 20/700 section title in `label` color above a card, with an
+  optional tint link on the right ("Calendar"). 24pt between sections.
+- **Cards**: white (`surface`) on `background`, radius 14, no border, no shadow
+  on native. Rows are ≥60pt tall with 16pt horizontal padding, separated by
+  hairline dividers inset past the leading icon.
+- **Buttons** (`components/ui/Button.tsx`): `primary`/`accent` are tint-filled,
+  `secondary` uses the iOS gray fill (`rgba(118,118,128,0.12)`), `ghost` is
+  plain tint text, `destructive-outline` is red text on gray fill. Small buttons
+  are capsules; large ones are 50pt with 17pt semibold labels.
+- **Segmented controls**: white thumb on a translucent gray track (dark mode: gray
+  thumb). Never a black selected state.
+- **Filter chips**: selected chips are tint-filled capsules with `onAccent` text.
+- **Tab bar**: floating frosted capsule, tint for the active tab.
+- **Calendar**: the selected day is a label-colored square (like Apple Calendar);
+  today is outlined in tint.
 
-- Pure `react-native-svg` character (`SubtrakMascot.tsx`) appearing in 6 purposeful moments (`calm`, `curious`, `alert`, `celebrate`, `chill`, `confused`) plus compact `RenewalAlertShowcase` preview.
-- Always uses `'aria-hidden': true` on web, native-only accessibility hiding on iOS/Android, and SVG `transform="rotate(... 48 44)"` on tilted heads.
+## Mascot: Trak
+
+Trak is a small black cat who watches your bills. He has one personality and two
+drawings, which must stay consistent:
+
+| Component | Where | Notes |
+|---|---|---|
+| `SubtrakMascot` | empty states, 404, cancel success, calendar day card | full body, 6 moods |
+| `PeekingTrak` | Overview hero card | head and paws gripping the card edge, with a speech bubble |
+
+**Moods mean app state, not decoration.**
+
+| Mood | When |
+|---|---|
+| `calm` | everything is fine |
+| `curious` | the person is exploring or setting up |
+| `alert` | a trial ends or a charge lands within 7 days (collar turns orange) |
+| `celebrate` | a plan was cancelled, money kept, or Trak was tapped |
+| `chill` | nothing tracked yet |
+| `confused` | not found or error |
+
+**Anatomy**: neutral black fur (`#1C1C1E`, dark `#2C2C2E` with a `#636366` rim),
+white eyes with a highlight, coral nose `#FF8C73`, gray whiskers, and a green collar
+band with a charm (orange when alert).
+
+**Life** (shared hook `components/trak/useTrakIdle.ts`):
+
+- **Blink**: every 2.6–5.8s, 120ms, with an occasional double blink.
+- **Idle glances**: on phones; web follows the pointer when `trackCursor` is set.
+- **Breathing**: 3.4s scale from the floor up.
+- **Tail sway**: around the tail root, with tempo by mood (celebrate fast, alert slow).
+- **Tap**: hop, happy face for 1s, and a light haptic (`lib/haptics.ts`).
+- All idle motion is off under Reduce Motion and on Traks smaller than 30px.
+
+**Voice**: Trak talks only in the speech bubble. The bubble holds a short bold
+title (13/600, colored by tone) and one sentence of at most two lines. One fact,
+plain words: "ChatGPT Plus trial ends in 2 days, then bills $20.00."
+
+## Accessibility
+
+- Text contrast is at least 4.5:1 for body text and 3:1 for large text, in both themes.
+- Hit targets are at least 44×44pt. Every pressable has `accessibilityRole` and a label;
+  section titles use `accessibilityRole="header"`.
+- Decorative SVGs are hidden from assistive tech. Trak's button is labeled
+  "Trak, the Subtrak cat".
+- `useReducedMotion()` gates every non-essential animation.
+
+## Logic the UI depends on
+
+- Trials: use `getEffectiveChargeDate`, `isTrialActive` and `isTrialEndOccurrence`
+  from `lib/money.ts`. An expired trial is a paid plan that renews from its trial
+  end date.
+- Navigation: use `goBackOr()` from `lib/navigation.ts`, never bare
+  `router.back()`, so deep-linked screens can still go back.
+- Features that only exist on one platform (such as `.ics` download on web) must
+  say so on the others, never fake success.

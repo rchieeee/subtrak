@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useWindowDimensions, StyleSheet, Text, View } from 'react-native';
 import { useIsHydrated } from '../theme/motion';
 import {
-  FONT_MONO,
+  FONT_NUMERIC,
   FONT_SANS,
   getCardElevation,
   RADIUS,
@@ -240,7 +240,7 @@ export function RenewalAlertShowcase({
                   styles.notifKind,
                   {
                     color: scenario.urgent ? colors.warning : colors.accentDark,
-                    fontFamily: FONT_MONO,
+                    fontFamily: FONT_NUMERIC,
                   },
                 ]}
               >
@@ -251,7 +251,7 @@ export function RenewalAlertShowcase({
               style={[
                 styles.notifTime,
                 TABULAR_NUMS,
-                { color: colors.textMuted, fontFamily: FONT_MONO },
+                { color: colors.textMuted, fontFamily: FONT_NUMERIC },
               ]}
             >
               {scenario.timeStamp}

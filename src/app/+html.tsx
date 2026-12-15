@@ -20,15 +20,16 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
 const BASELINE_CSS = `
 html, body, #root {
   min-height: 100dvh;
-  background-color: #F7F6F3;
-  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  background-color: #F2F2F7;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 @media (prefers-color-scheme: dark) {
   html, body, #root {
-    background-color: #0E0E0D;
+    background-color: #000000;
   }
 }
 [role="heading"], h1, h2, h3 {
@@ -38,11 +39,11 @@ p {
   text-wrap: pretty;
 }
 ::selection {
-  background-color: rgba(5, 150, 105, 0.2);
+  background-color: rgba(36, 138, 61, 0.22);
   color: inherit;
 }
 *:focus-visible {
-  outline: 2px solid #059669;
+  outline: 2px solid #248A3D;
   outline-offset: 2px;
   border-radius: 8px;
 }
@@ -79,12 +80,12 @@ export default function Root({ children }: PropsWithChildren) {
         <meta
           name="theme-color"
           media="(prefers-color-scheme: light)"
-          content="#F7F6F3"
+          content="#F2F2F7"
         />
         <meta
           name="theme-color"
           media="(prefers-color-scheme: dark)"
-          content="#0E0E0D"
+          content="#000000"
         />
         <meta name="application-name" content="Subtrak" />
         <meta name="mobile-web-app-capable" content="yes" />
@@ -116,16 +117,6 @@ export default function Root({ children }: PropsWithChildren) {
         <link rel="manifest" href="/manifest.json" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="icon" type="image/png" href="/favicon.png" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link
-          rel="preconnect"
-          href="https://fonts.gstatic.com"
-          crossOrigin="anonymous"
-        />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
-        />
         <ScrollViewStyleReset />
         <style
           id="subtrak-ui-baseline"

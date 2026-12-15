@@ -10,9 +10,12 @@ import {
   calculateWorthIt,
   convertCurrency,
   formatCurrency,
+  formatFriendlyDate,
   getDaysUntil,
+  getEffectiveChargeDate,
   getNextBillingDate,
   getOccurrencesInMonth,
+  isTrialActive,
   normalizeToMonthly,
   normalizeToYearly,
 } from '../money';
@@ -197,5 +200,50 @@ describe('dashboard totals, worth-it score, and entitlements', () => {
     expect(canAddActiveSubscription(FREE_ACTIVE_LIMIT - 1, free)).toBe(true);
     expect(canAddActiveSubscription(FREE_ACTIVE_LIMIT, free)).toBe(false);
     expect(canAddActiveSubscription(50, pro)).toBe(true);
+  });
+});
+
+describe('trial conversion (regression: expired trials never billed)', () => {
+  const trial = makeSub({
+    id: 't1',
+    name: 'ChatGPT Plus',
+    amount: 20,
+    isTrial: true,
+    trialEndsAt: '2026-12-01',
+    nextBillingDate: '2026-12-01',
+  });
+
+  test('a trial is live through its end date and converted after it', () => {
+    expect(isTrialActive(trial, '2026-11-30')).toBe(true);
+    expect(isTrialActive(trial, '2026-12-01')).toBe(true);
+    expect(isTrialActive(trial, '2026-12-02')).toBe(false);
+  });
+
+  test('a converted trial keeps billing every cycle from its end date', () => {
+    expect(getEffectiveChargeDate(trial, '2026-11-20')).toBe('2026-12-01');
+    expect(getEffectiveChargeDate(trial, '2026-12-15')).toBe('2027-01-01');
+    expect(getOccurrencesInMonth(trial, 2027, 1)).toEqual(['2027-02-01']);
+  });
+
+  test('dashboard drops expired trials from alerts but lists their next renewal', () => {
+    const totals = calculateDashboardTotals([trial], 'USD', '2026-12-15');
+    expect(totals.trialCount).toBe(0);
+    expect(totals.upcomingTrials).toHaveLength(0);
+    expect(totals.upcomingRenewals).toHaveLength(1);
+    expect(totals.upcomingRenewals[0].effectiveDate).toBe('2027-01-01');
+  });
+
+  test('a stale daily plan still appears in the calendar (old 400-step cap)', () => {
+    const daily = makeSub({ cycleUnit: 'day', nextBillingDate: '2024-01-01' });
+    expect(getOccurrencesInMonth(daily, 2026, 11)).toHaveLength(31);
+  });
+});
+
+describe('formatFriendlyDate', () => {
+  test('formats human dates and only shows the year when it differs', () => {
+    expect(formatFriendlyDate('2026-12-17', {}, '2026-12-15')).toBe('Dec 17');
+    expect(formatFriendlyDate('2026-12-17', { weekday: true }, '2026-12-15')).toBe('Thu, Dec 17');
+    expect(formatFriendlyDate('2027-01-02', {}, '2026-12-15')).toBe('Jan 2, 2027');
+    expect(formatFriendlyDate('not-a-date')).toBe('not-a-date');
   });
 });

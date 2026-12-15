@@ -31,13 +31,14 @@ import {
   formatCurrency,
   formatCycleLabel,
   getDaysUntil,
-  getNextBillingDate,
+  getEffectiveChargeDate,
+  isTrialActive,
   normalizeToMonthly,
 } from '../../../lib/money';
 import { useSubscriptionStore } from '../../../store/useSubscriptionStore';
 import { useIsHydrated, useReducedMotion } from '../../../theme/motion';
 import {
-  FONT_MONO,
+  FONT_NUMERIC,
   FONT_SANS,
   getCardElevation,
   RADIUS,
@@ -78,7 +79,7 @@ export default function SubscriptionsScreen() {
     for (const sub of subscriptions) {
       if (sub.status === 'active') {
         active += 1;
-        if (sub.isTrial) trials += 1;
+        if (isTrialActive(sub)) trials += 1;
       } else if (sub.status === 'cancelled') {
         cancelled += 1;
       }
@@ -94,7 +95,7 @@ export default function SubscriptionsScreen() {
       if (statusFilter === 'active' && sub.status !== 'active') return false;
       if (
         statusFilter === 'trials' &&
-        !(sub.status === 'active' && sub.isTrial)
+        !isTrialActive(sub)
       ) {
         return false;
       }
@@ -123,15 +124,7 @@ export default function SubscriptionsScreen() {
         );
         return bMo - aMo;
       }
-      const aDate =
-        a.isTrial && a.trialEndsAt
-          ? a.trialEndsAt
-          : getNextBillingDate(a.nextBillingDate, a.cycleUnit, a.cycleCount);
-      const bDate =
-        b.isTrial && b.trialEndsAt
-          ? b.trialEndsAt
-          : getNextBillingDate(b.nextBillingDate, b.cycleUnit, b.cycleCount);
-      return aDate.localeCompare(bDate);
+      return getEffectiveChargeDate(a).localeCompare(getEffectiveChargeDate(b));
     });
   }, [
     subscriptions,
@@ -190,13 +183,13 @@ export default function SubscriptionsScreen() {
           {
             backgroundColor:
               categoryFilter === 'all'
-                ? colors.inverseBg
+                ? colors.accent
                 : hoveredChipId === 'all'
                 ? colors.surfaceHover
                 : colors.surface,
             borderColor:
               categoryFilter === 'all'
-                ? colors.inverseBg
+                ? colors.accent
                 : hoveredChipId === 'all'
                 ? colors.borderStrong
                 : colors.border,
@@ -209,7 +202,7 @@ export default function SubscriptionsScreen() {
             styles.catChipText,
             {
               color:
-                categoryFilter === 'all' ? colors.inverseText : colors.text,
+                categoryFilter === 'all' ? colors.onAccent : colors.text,
             },
           ]}
         >
@@ -233,12 +226,12 @@ export default function SubscriptionsScreen() {
               styles.catChip,
               {
                 backgroundColor: active
-                  ? colors.inverseBg
+                  ? colors.accent
                   : hovered
                   ? colors.surfaceHover
                   : colors.surface,
                 borderColor: active
-                  ? colors.inverseBg
+                  ? colors.accent
                   : hovered
                   ? colors.borderStrong
                   : colors.border,
@@ -250,7 +243,7 @@ export default function SubscriptionsScreen() {
             <Text
               style={[
                 styles.catChipText,
-                { color: active ? colors.inverseText : colors.text },
+                { color: active ? colors.onAccent : colors.text },
               ]}
             >
               {cat.label}
@@ -296,7 +289,7 @@ export default function SubscriptionsScreen() {
                 style={[
                   styles.slotCount,
                   TABULAR_NUMS,
-                  { color: colors.textSecondary, fontFamily: FONT_MONO },
+                  { color: colors.textSecondary, fontFamily: FONT_NUMERIC },
                 ]}
               >
                 {userIsPro
@@ -518,14 +511,7 @@ export default function SubscriptionsScreen() {
                     sub.currency,
                     homeCurrency
                   );
-                  const nextDate =
-                    sub.isTrial && sub.trialEndsAt
-                      ? sub.trialEndsAt
-                      : getNextBillingDate(
-                          sub.nextBillingDate,
-                          sub.cycleUnit,
-                          sub.cycleCount
-                        );
+                  const nextDate = getEffectiveChargeDate(sub);
                   const daysUntil = getDaysUntil(nextDate);
 
                   return (
@@ -564,7 +550,7 @@ export default function SubscriptionsScreen() {
                             >
                               {sub.name}
                             </Text>
-                            {sub.isTrial && sub.status === 'active' ? (
+                            {isTrialActive(sub) ? (
                               <View
                                 style={[
                                   styles.statusBadge,
@@ -645,7 +631,7 @@ export default function SubscriptionsScreen() {
                                 TABULAR_NUMS,
                                 {
                                   color: colors.textMuted,
-                                  fontFamily: FONT_MONO,
+                                  fontFamily: FONT_NUMERIC,
                                 },
                               ]}
                             >

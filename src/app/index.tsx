@@ -46,7 +46,7 @@ import { getShareableAppUrl } from '../lib/pwa';
 import { formatSavingsEquivalent } from '../lib/savingsCopy';
 import { useSubscriptionStore } from '../store/useSubscriptionStore';
 import {
-  FONT_MONO,
+  FONT_NUMERIC,
   FONT_SANS,
   getCardElevation,
   RADIUS,
@@ -759,7 +759,7 @@ export default function LandingPage() {
               <Text
                 style={[
                   styles.sectionEyebrow,
-                  { color: colors.warning, fontFamily: FONT_MONO },
+                  { color: colors.warning, fontFamily: FONT_NUMERIC },
                 ]}
               >
                 BEFORE-IT-BILLS ALERTS
@@ -890,7 +890,7 @@ export default function LandingPage() {
                           style={[
                             styles.currencyTabText,
                             {
-                              fontFamily: FONT_MONO,
+                              fontFamily: FONT_NUMERIC,
                               color: active
                                 ? colors.inverseText
                                 : colors.textSecondary,
@@ -1137,7 +1137,7 @@ export default function LandingPage() {
                       <Text
                         style={[
                           styles.featureTagText,
-                          { color: colors.textMuted, fontFamily: FONT_MONO },
+                          { color: colors.textMuted, fontFamily: FONT_NUMERIC },
                         ]}
                       >
                         {feat.tag}
@@ -1246,7 +1246,7 @@ export default function LandingPage() {
                         <Text
                           style={[
                             styles.previewDue,
-                            { color: colors.textMuted, fontFamily: FONT_MONO },
+                            { color: colors.textMuted, fontFamily: FONT_NUMERIC },
                           ]}
                         >
                           {row.due}
@@ -1290,7 +1290,7 @@ export default function LandingPage() {
                       <Text
                         style={[
                           styles.proMono,
-                          { color: colors.accentDark, fontFamily: FONT_MONO },
+                          { color: colors.accentDark, fontFamily: FONT_NUMERIC },
                         ]}
                       >
                         Early bird $49

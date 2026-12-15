@@ -17,7 +17,7 @@ import {
   useReducedMotion,
 } from '../theme/motion';
 import {
-  FONT_MONO,
+  FONT_NUMERIC,
   FONT_SANS,
   TABULAR_NUMS,
   useTheme,
@@ -326,7 +326,7 @@ function MarginStubCard({
                   style={[
                     styles.savedAmt,
                     TABULAR_NUMS,
-                    { color: colors.accentDark, fontFamily: FONT_MONO },
+                    { color: colors.accentDark, fontFamily: FONT_NUMERIC },
                   ]}
                 >
                   +${Math.round(stub.yearlyAmount)}/yr
@@ -358,7 +358,7 @@ function MarginStubCard({
                   style={[
                     styles.priceAmt,
                     TABULAR_NUMS,
-                    { color: colors.text, fontFamily: FONT_MONO },
+                    { color: colors.text, fontFamily: FONT_NUMERIC },
                   ]}
                 >
                   {stub.monthlyLabel}

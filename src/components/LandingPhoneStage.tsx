@@ -12,7 +12,7 @@ import {
 import Svg, { Circle, Line } from 'react-native-svg';
 import { useIsHydrated } from '../theme/motion';
 import {
-  FONT_MONO,
+  FONT_NUMERIC,
   FONT_SANS,
   RADIUS,
   TABULAR_NUMS,
@@ -818,7 +818,7 @@ export function LandingPhoneStage({
                       <Text
                         style={[
                           styles.phoneAlertEyebrow,
-                          { color: colors.warning, fontFamily: FONT_MONO },
+                          { color: colors.warning, fontFamily: FONT_NUMERIC },
                         ]}
                       >
                         ALERT · {currentAlert.time.toUpperCase()}
@@ -1031,7 +1031,7 @@ export function LandingPhoneStage({
                         style={[
                           styles.miniCalDateTag,
                           TABULAR_NUMS,
-                          { color: colors.textMuted, fontFamily: FONT_MONO },
+                          { color: colors.textMuted, fontFamily: FONT_NUMERIC },
                         ]}
                       >
                         DEC {String(selectedDay).padStart(2, '0')}

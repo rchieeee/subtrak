@@ -11,7 +11,7 @@ import {
   parseLocalDate,
 } from '../lib/money';
 import {
-  FONT_MONO,
+  FONT_NUMERIC,
   getCardElevation,
   RADIUS,
   TABULAR_NUMS,
@@ -201,7 +201,7 @@ export function WeekChargeStrip({
                       <Text
                         style={[
                           styles.boxGlyph,
-                          { color: colors.warning, fontFamily: FONT_MONO },
+                          { color: colors.warning, fontFamily: FONT_NUMERIC },
                         ]}
                       >
                         !
@@ -211,7 +211,7 @@ export function WeekChargeStrip({
                         style={[
                           styles.boxGlyph,
                           TABULAR_NUMS,
-                          { color: colors.inverseText, fontFamily: FONT_MONO },
+                          { color: colors.inverseText, fontFamily: FONT_NUMERIC },
                         ]}
                       >
                         {day.events.length}

@@ -27,6 +27,8 @@ export interface ThemeColors {
   accentDark: string;
   accentSoft: string;
   accentBorder: string;
+  /** Text/icons placed on an accent fill */
+  onAccent: string;
   warning: string;
   warningSoft: string;
   warningBorder: string;
@@ -37,74 +39,85 @@ export interface ThemeColors {
   badgeRing: string;
 }
 
+/**
+ * Apple system palette (v4). Values follow iOS semantic colors
+ * (systemGroupedBackground, secondarySystemGroupedBackground, label…), with
+ * secondary text nudged darker so small copy still clears WCAG AA (Apple's own
+ * secondaryLabel is ~3.5:1 on white). Green is the single brand tint: it marks
+ * interactive elements and money you keep. Orange means trials, red destroys.
+ */
+const isWeb = Platform.OS === 'web';
+
 export const LIGHT_COLORS: ThemeColors = {
   isDark: false,
-  bg: '#F7F6F3',
+  bg: '#F2F2F7',
   surface: '#FFFFFF',
   surfaceElevated: '#FFFFFF',
-  surfaceSubtle: '#F2F1ED',
-  surfaceStrong: '#EAE8E2',
-  surfaceHover: '#EFEEEA',
-  border: '#E6E4DD',
-  borderStrong: '#D5D2C9',
-  divider: '#ECEAE3',
-  text: '#141413',
-  textSecondary: '#5E5C56',
-  textMuted: '#6B6860',
-  inverseBg: '#141413',
+  surfaceSubtle: '#F2F2F7',
+  surfaceStrong: '#E5E5EA',
+  surfaceHover: '#EBEBF0',
+  border: '#E5E5EA',
+  borderStrong: '#C7C7CC',
+  divider: isWeb ? '#E5E5EA' : '#C6C6C8',
+  text: '#000000',
+  textSecondary: '#6C6C70',
+  textMuted: '#737378',
+  inverseBg: '#000000',
   inverseText: '#FFFFFF',
-  accent: '#059669',
-  accentDark: '#047857',
-  accentSoft: '#ECFDF5',
-  accentBorder: '#C6F1DE',
-  warning: '#B45309',
-  warningSoft: '#FEF7EC',
-  warningBorder: '#F5D6A7',
-  danger: '#DC2626',
-  dangerSoft: '#FEF2F2',
-  dangerBorder: '#FACACA',
-  scrim: 'rgba(20, 20, 19, 0.45)',
-  badgeRing: '#E6E4DD',
+  accent: '#248A3D',
+  accentDark: '#1E7A34',
+  accentSoft: '#E9F7ED',
+  accentBorder: '#C3E8CD',
+  onAccent: '#FFFFFF',
+  warning: '#B35000',
+  warningSoft: '#FFF4E6',
+  warningBorder: '#FFD9AD',
+  danger: '#D70015',
+  dangerSoft: '#FFEDEC',
+  dangerBorder: '#FFCBC7',
+  scrim: 'rgba(0, 0, 0, 0.4)',
+  badgeRing: 'rgba(0, 0, 0, 0.06)',
 };
 
 export const DARK_COLORS: ThemeColors = {
   isDark: true,
-  bg: '#0E0E0D',
-  surface: '#161614',
-  surfaceElevated: '#1C1C19',
-  surfaceSubtle: '#1E1E1B',
-  surfaceStrong: '#262622',
-  surfaceHover: '#232320',
-  border: '#272723',
-  borderStrong: '#383832',
-  divider: '#23231F',
-  text: '#F4F3EF',
-  textSecondary: '#9D9A92',
-  textMuted: '#8F8C84',
-  inverseBg: '#F4F3EF',
-  inverseText: '#141413',
-  accent: '#10B981',
-  accentDark: '#34D399',
-  accentSoft: '#07281D',
-  accentBorder: '#0F4D38',
-  warning: '#F59E0B',
-  warningSoft: '#241806',
-  warningBorder: '#4F340B',
-  danger: '#F87171',
-  dangerSoft: '#291012',
-  dangerBorder: '#571F23',
-  scrim: 'rgba(0, 0, 0, 0.72)',
-  badgeRing: '#272723',
+  bg: '#000000',
+  surface: '#1C1C1E',
+  surfaceElevated: '#2C2C2E',
+  surfaceSubtle: '#2C2C2E',
+  surfaceStrong: '#3A3A3C',
+  surfaceHover: '#2C2C2E',
+  border: '#38383A',
+  borderStrong: '#48484A',
+  divider: isWeb ? '#2C2C2E' : '#38383A',
+  text: '#FFFFFF',
+  textSecondary: '#AEAEB2',
+  textMuted: '#98989F',
+  inverseBg: '#FFFFFF',
+  inverseText: '#000000',
+  accent: '#30D158',
+  accentDark: '#4CDB72',
+  accentSoft: '#0E2A16',
+  accentBorder: '#1D4A2A',
+  onAccent: '#04210E',
+  warning: '#FF9F0A',
+  warningSoft: '#2B1C05',
+  warningBorder: '#58390C',
+  danger: '#FF453A',
+  dangerSoft: '#2E0E0C',
+  dangerBorder: '#5E1C17',
+  scrim: 'rgba(0, 0, 0, 0.6)',
+  badgeRing: 'rgba(255, 255, 255, 0.10)',
 };
 
 export const RADIUS = {
   sm: 6,
-  outer: 16,
+  outer: 14,
   inner: 10,
   control: 10,
-  segmentOuter: 10,
+  segmentOuter: 9,
   segmentInner: 7,
-  modal: 20,
+  modal: 22,
   pill: 999,
 } as const;
 
@@ -115,94 +128,89 @@ export const Z_INDEX = {
   toast: 70,
 } as const;
 
-export const FONT_DISPLAY = Platform.select({
-  web: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-  default: undefined,
-});
+/**
+ * San Francisco everywhere: native uses the system font (undefined), web uses
+ * the platform UI stack, which resolves to SF on Apple devices, Segoe UI on
+ * Windows and Roboto on Android. No web-font download, no third-party request.
+ */
+const SYSTEM_STACK =
+  '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+const SYSTEM_DISPLAY_STACK =
+  '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
-export const FONT_SANS = Platform.select({
-  web: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-  default: undefined,
-});
+export const FONT_DISPLAY = Platform.select({ web: SYSTEM_DISPLAY_STACK, default: undefined });
 
-export const FONT_MONO = Platform.select({
-  web: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
-  ios: 'Menlo',
-  android: 'monospace',
-  default: 'monospace',
-});
+export const FONT_SANS = Platform.select({ web: SYSTEM_STACK, default: undefined });
+
+/**
+ * Figures (prices, counts, dates) use the same system face with tabular digits
+ * rather than a monospace font. Pair with TABULAR_NUMS so columns line up.
+ */
+export const FONT_NUMERIC = FONT_SANS;
 
 export const TABULAR_NUMS: TextStyle = {
   fontVariant: ['tabular-nums'],
 };
 
 /**
- * Precision Warm Neutral typography tokens (v3.0):
- * - Crisp Plus Jakarta Sans ('400'–'700') with optical negative tracking
- * - JetBrains Mono for ISO dates, alerts, counts, and step indices
+ * iOS Dynamic Type defaults (Large Title 34, Title 2 22, Headline 17,
+ * Body 17, Subheadline 15, Footnote 13). On iOS the system font applies its own
+ * optical tracking, so letterSpacing is only set for web/Android.
  */
+const tightTracking = (value: number) => (Platform.OS === 'ios' ? undefined : value);
+
 export const TYPE_RULES = {
   h1: {
-    fontSize: 36,
+    fontSize: 34,
     fontWeight: '700' as const,
-    lineHeight: 42,
-    letterSpacing: -1.1,
+    lineHeight: 41,
+    letterSpacing: tightTracking(-0.6),
     fontFamily: FONT_DISPLAY,
   },
   h2: {
     fontSize: 22,
     fontWeight: '700' as const,
     lineHeight: 28,
-    letterSpacing: -0.55,
+    letterSpacing: tightTracking(-0.3),
     fontFamily: FONT_DISPLAY,
   },
-  section: { fontSize: 14, fontWeight: '600' as const, lineHeight: 20 },
-  body: { fontSize: 14, fontWeight: '500' as const, lineHeight: 21 },
-  meta: { fontSize: 12, fontWeight: '500' as const, lineHeight: 17 },
+  section: { fontSize: 15, fontWeight: '600' as const, lineHeight: 20 },
+  body: { fontSize: 15, fontWeight: '400' as const, lineHeight: 20 },
+  meta: { fontSize: 13, fontWeight: '400' as const, lineHeight: 18 },
 } as const;
 
+/**
+ * Grouped cards sit on the grouped background without borders, the way iOS
+ * Settings and Wallet do. Dark mode relies on the #1C1C1E vs #000 step.
+ */
 export function getCardElevation(isDark: boolean): ViewStyle {
-  if (isDark) {
-    return {
-      borderWidth: 1,
-      borderColor: '#272723',
-    };
-  }
-  if (Platform.OS === 'web') {
-    return {
-      borderWidth: 1,
-      borderColor: '#E6E4DD',
-      boxShadow: '0 1px 2px rgba(20, 20, 19, 0.03)',
-    } as ViewStyle;
+  if (isDark || Platform.OS !== 'web') {
+    return { borderWidth: 0 };
   }
   return {
-    borderWidth: 1,
-    borderColor: '#E6E4DD',
-  };
+    borderWidth: 0,
+    boxShadow: '0 0.5px 0 rgba(0, 0, 0, 0.04)',
+  } as ViewStyle;
 }
 
 export function getModalElevation(isDark: boolean): ViewStyle {
   if (isDark) {
     return {
-      borderWidth: 1,
-      borderColor: '#383832',
+      borderWidth: 0,
     };
   }
   if (Platform.OS === 'web') {
     return {
-      borderWidth: 1,
-      borderColor: '#E6E4DD',
-      boxShadow:
-        '0 20px 50px rgba(20, 20, 19, 0.14), 0 4px 12px rgba(20, 20, 19, 0.06)',
+      borderWidth: 0,
+      boxShadow: '0 24px 60px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.06)',
     } as ViewStyle;
   }
   return {
-    borderWidth: 1,
-    borderColor: '#E6E4DD',
-    shadowColor: '#141413',
+    borderWidth: 0,
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.12,
-    shadowRadius: 24,
+    shadowOpacity: 0.14,
+    shadowRadius: 28,
     elevation: 8,
   };
 }

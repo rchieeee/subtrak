@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Platform, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from '../../theme/motion';
-import { FONT_MONO, useTheme } from '../../theme/theme';
+import { FONT_NUMERIC, useTheme } from '../../theme/theme';
 import { AppIcon } from './AppIcon';
 
 interface FormFieldProps {
@@ -55,7 +55,7 @@ export function FormField({
           <Text
             style={[
               styles.hint,
-              { color: colors.textMuted, fontFamily: FONT_MONO },
+              { color: colors.textMuted, fontFamily: FONT_NUMERIC },
             ]}
           >
             {hint}

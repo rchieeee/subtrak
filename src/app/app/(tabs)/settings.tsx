@@ -27,7 +27,7 @@ import { formatSavingsEquivalent } from '../../../lib/savingsCopy';
 import { useSubscriptionStore } from '../../../store/useSubscriptionStore';
 import { useIsHydrated, useReducedMotion } from '../../../theme/motion';
 import {
-  FONT_MONO,
+  FONT_NUMERIC,
   FONT_SANS,
   getCardElevation,
   RADIUS,
@@ -291,7 +291,7 @@ export default function SettingsScreen() {
                 style={[
                   styles.metricVal,
                   TABULAR_NUMS,
-                  { color: colors.text, fontFamily: FONT_MONO },
+                  { color: colors.text, fontFamily: FONT_NUMERIC },
                 ]}
               >
                 {totals.cancelledCount}
@@ -399,12 +399,12 @@ export default function SettingsScreen() {
                         styles.chip,
                         {
                           backgroundColor: active
-                            ? colors.inverseBg
+                            ? colors.accent
                             : chipHovered
                             ? colors.surfaceHover
                             : colors.surfaceSubtle,
                           borderColor: active
-                            ? colors.inverseBg
+                            ? colors.accent
                             : chipHovered
                             ? colors.borderStrong
                             : colors.border,
@@ -419,8 +419,8 @@ export default function SettingsScreen() {
                         style={[
                           styles.chipText,
                           {
-                            fontFamily: FONT_MONO,
-                            color: active ? colors.inverseText : colors.text,
+                            fontFamily: FONT_NUMERIC,
+                            color: active ? colors.onAccent : colors.text,
                           },
                         ]}
                       >

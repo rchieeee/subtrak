@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { getShareableAppUrl, type DeviceInstallState } from '../lib/pwa';
 import {
-  FONT_MONO,
+  FONT_NUMERIC,
   FONT_SANS,
   RADIUS,
   TABULAR_NUMS,
@@ -199,7 +199,7 @@ function StepRow({
           style={[
             styles.stepNum,
             TABULAR_NUMS,
-            { color: colors.accentDark, fontFamily: FONT_MONO },
+            { color: colors.accentDark, fontFamily: FONT_NUMERIC },
           ]}
         >
           {number}

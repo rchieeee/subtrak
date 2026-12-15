@@ -76,7 +76,7 @@ describe('onboardingPreview helpers', () => {
       monthlyUsdEquivalent: 27.48,
     });
     expect(curious.mood).toBe('curious');
-    expect(curious.statusPill).toBe('Live preview');
+    expect(curious.statusPill).toBe('Preview');
     expect(curious.tone).toBe('accent');
     expect(curious.caption).toContain(formatCurrency(329.76, 'USD'));
 
@@ -88,7 +88,7 @@ describe('onboardingPreview helpers', () => {
       monthlyUsdEquivalent: 61.47,
     });
     expect(alertByCount.mood).toBe('alert');
-    expect(alertByCount.statusPill).toBe('Watch mode');
+    expect(alertByCount.statusPill).toBe('Heads up');
     expect(alertByCount.tone).toBe('warning');
 
     const alertBySpend = getTrakOnboardingState({
@@ -120,7 +120,7 @@ describe('onboardingPreview helpers', () => {
 
     const celebrateOverview = getTrakOverviewState(activeTotals, 'USD', 2);
     expect(celebrateOverview.mood).toBe('celebrate');
-    expect(celebrateOverview.pill).toBe('Radar locked');
+    expect(celebrateOverview.pill).toBe('All set');
 
     const calmOverview = getTrakOverviewState(activeTotals, 'USD', 0);
     expect(calmOverview.mood).toBe('calm');

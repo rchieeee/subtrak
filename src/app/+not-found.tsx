@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { SubtrakMascot } from '../components/SubtrakMascot';
 import { Button } from '../components/ui/Button';
 import {
-  FONT_MONO,
+  FONT_NUMERIC,
   FONT_SANS,
   getCardElevation,
   RADIUS,
@@ -27,7 +27,7 @@ export default function NotFoundScreen() {
         <Text
           style={[
             styles.code,
-            { color: colors.textMuted, fontFamily: FONT_MONO },
+            { color: colors.textMuted, fontFamily: FONT_NUMERIC },
           ]}
         >
           404

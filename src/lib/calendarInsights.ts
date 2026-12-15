@@ -5,6 +5,8 @@ export interface CalendarBillEvent {
   date: string;
   subscription: Subscription;
   homeAmount: number;
+  /** True only on the day a trial converts to its first paid charge. */
+  isTrialEnd?: boolean;
 }
 
 export interface WeekRhythmBucket {
@@ -95,7 +97,7 @@ export function computeMonthlyWeekRhythm(
 
     bucket.totalAmount += ev.homeAmount;
     bucket.billCount += 1;
-    if (ev.subscription.isTrial) {
+    if (ev.isTrialEnd ?? ev.subscription.isTrial) {
       bucket.trialCount += 1;
       trialEventCount += 1;
     }

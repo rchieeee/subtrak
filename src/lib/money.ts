@@ -102,6 +102,48 @@ export function getNextBillingDate(
   return candidate;
 }
 
+type ChargeScheduleFields = Pick<
+  Subscription,
+  'status' | 'isTrial' | 'trialEndsAt' | 'nextBillingDate' | 'cycleUnit' | 'cycleCount'
+>;
+
+/** The day a free trial converts into its first paid charge, or undefined when not a trial. */
+export function getTrialEndDate(sub: ChargeScheduleFields): string | undefined {
+  if (!sub.isTrial) return undefined;
+  return sub.trialEndsAt || sub.nextBillingDate;
+}
+
+/**
+ * A trial is only "live" until its end date. After that day the plan has
+ * converted into a paid subscription and must be treated as a normal renewal.
+ */
+export function isTrialActive(
+  sub: ChargeScheduleFields,
+  referenceDateStr: string = getTodayLocalDateString()
+): boolean {
+  const trialEnd = getTrialEndDate(sub);
+  return sub.status === 'active' && Boolean(trialEnd) && trialEnd! >= referenceDateStr;
+}
+
+/**
+ * Next date money leaves the account: the trial end while a trial is live,
+ * otherwise the next cycle on or after the reference date. Converted trials
+ * keep billing on the trial-end anchor (trial ends Dec 1 → Jan 1, Feb 1, …).
+ */
+export function getEffectiveChargeDate(
+  sub: ChargeScheduleFields,
+  referenceDateStr: string = getTodayLocalDateString()
+): string {
+  const trialEnd = getTrialEndDate(sub);
+  const anchor = trialEnd ?? sub.nextBillingDate;
+  return getNextBillingDate(anchor, sub.cycleUnit, sub.cycleCount, referenceDateStr);
+}
+
+/** True when this calendar occurrence is the trial-to-paid conversion day. */
+export function isTrialEndOccurrence(sub: ChargeScheduleFields, dateStr: string): boolean {
+  return sub.status === 'active' && getTrialEndDate(sub) === dateStr;
+}
+
 export function getDaysUntil(
   targetDateStr: string,
   referenceDateStr: string = getTodayLocalDateString()
@@ -111,6 +153,25 @@ export function getDaysUntil(
   const utcTarget = Date.UTC(target.getFullYear(), target.getMonth(), target.getDate());
   const utcRef = Date.UTC(ref.getFullYear(), ref.getMonth(), ref.getDate());
   return Math.round((utcTarget - utcRef) / MS_PER_DAY);
+}
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/**
+ * Human date for UI copy, never raw ISO: "Dec 17", "Thu, Dec 17", and the
+ * year only when it differs from the reference year ("Jan 2, 2027").
+ */
+export function formatFriendlyDate(
+  dateStr: string,
+  options: { weekday?: boolean } = {},
+  referenceDateStr: string = getTodayLocalDateString()
+): string {
+  if (!isValidDateString(dateStr)) return dateStr;
+  const d = parseLocalDate(dateStr);
+  const sameYear = dateStr.slice(0, 4) === referenceDateStr.slice(0, 4);
+  const core = `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}${sameYear ? '' : `, ${d.getFullYear()}`}`;
+  return options.weekday ? `${WEEKDAYS_SHORT[d.getDay()]}, ${core}` : core;
 }
 
 export function formatCountdownLabel(daysUntil: number): string {
@@ -227,28 +288,23 @@ export function getOccurrencesInMonth(
     new Date(year, monthIndexZeroBased, getDaysInMonth(year, monthIndexZeroBased))
   );
 
-  if (sub.isTrial && sub.trialEndsAt) {
-    if (sub.trialEndsAt >= monthStart && sub.trialEndsAt <= monthEnd) {
-      return [sub.trialEndsAt];
-    }
-    return [];
-  }
+  // A trial's first paid charge lands on its end date, then repeats every cycle
+  // (previously a trial vanished from every month after it ended).
+  const anchor = getTrialEndDate(sub) ?? sub.nextBillingDate;
+  if (anchor > monthEnd) return [];
 
   const results: string[] = [];
   const count = Math.max(1, Math.floor(sub.cycleCount) || 1);
-  let anchor = sub.nextBillingDate;
 
-  // Walk forward from nextBillingDate up through monthEnd
-  if (anchor <= monthEnd) {
-    let step = 0;
-    let date = anchor;
-    while (date <= monthEnd && step < 400) {
-      if (date >= monthStart) {
-        results.push(date);
-      }
-      step += 1;
-      date = addCycle(anchor, sub.cycleUnit, count * step);
-    }
+  // Always step from the original anchor so end-of-month clamping never drifts.
+  // The guard is generous: the old 400-step cap silently dropped daily plans
+  // whose stored date was more than ~13 months stale.
+  let step = 0;
+  let date = anchor;
+  while (date <= monthEnd && step < 20000) {
+    if (date >= monthStart) results.push(date);
+    step += 1;
+    date = addCycle(anchor, sub.cycleUnit, count * step);
   }
   return results;
 }
@@ -319,25 +375,22 @@ export function calculateDashboardTotals(
       count: existingCat.count + 1,
     });
 
-    if (sub.isTrial) {
+    const effectiveDate = getEffectiveChargeDate(sub, referenceDateStr);
+    const daysUntil = getDaysUntil(effectiveDate, referenceDateStr);
+
+    // Only live trials count. An expired trial has already converted to paid and
+    // used to linger here forever with a negative countdown.
+    if (isTrialActive(sub, referenceDateStr)) {
       trialCount += 1;
-      const trialDate = sub.trialEndsAt || sub.nextBillingDate;
-      const daysUntilTrial = getDaysUntil(trialDate, referenceDateStr);
-      if (daysUntilTrial <= 7) {
+      if (daysUntil <= 7) {
         upcomingTrials.push({
           subscription: sub,
-          effectiveDate: trialDate,
-          daysUntil: daysUntilTrial,
+          effectiveDate,
+          daysUntil,
           homeAmount: convertedAmount,
         });
       }
     }
-
-    const effectiveDate =
-      sub.isTrial && sub.trialEndsAt
-        ? sub.trialEndsAt
-        : getNextBillingDate(sub.nextBillingDate, sub.cycleUnit, sub.cycleCount, referenceDateStr);
-    const daysUntil = getDaysUntil(effectiveDate, referenceDateStr);
 
     if (daysUntil >= 0 && daysUntil <= 30) {
       upcomingRenewals.push({

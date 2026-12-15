@@ -9,8 +9,10 @@ import {
   View,
 } from 'react-native';
 import Svg, { Circle, Ellipse, G, Line, Path } from 'react-native-svg';
+import { tapFeedback } from '../lib/haptics';
 import { MOTION_SPRING, useReducedMotion } from '../theme/motion';
 import { useTheme } from '../theme/theme';
+import { useTrakIdle } from './trak/useTrakIdle';
 
 export type MascotMood =
   | 'calm'
@@ -29,7 +31,15 @@ interface SubtrakMascotProps {
   onInteract?: () => void;
   cueText?: string;
   trackCursor?: boolean;
+  /**
+   * Idle life: breathing, tail sway, blinks and glances. Defaults on for
+   * sizes ≥ 30, where the motion is actually visible. Always off when the
+   * system asks for reduced motion.
+   */
+  idle?: boolean;
 }
+
+const VIEWBOX = 96;
 
 const SEATED_HEAD_PATH =
   'M 48 24 C 41 24 36 21 31 15 C 26 9 21 12 22 21 L 21 36 C 19 50 30 59 48 59 C 66 59 77 50 75 36 L 74 21 C 75 12 70 9 65 15 C 60 21 55 24 48 24 Z';
@@ -50,6 +60,21 @@ const TAIL_PATHS: Record<Exclude<MascotMood, 'chill'>, string> = {
   celebrate: 'M 66 78 C 80 74 84 58 78 46',
   confused: 'M 66 78 C 76 79 81 73 84 67',
 };
+const CHILL_TAIL_PATH = 'M 69 80 C 80 80 83 71 75 66';
+
+// Tail roots, in viewBox units, used as the sway pivot.
+const SEATED_TAIL_ROOT = { x: 66, y: 78 };
+const CHILL_TAIL_ROOT = { x: 69, y: 80 };
+
+// A happy tail wags quickly, an alarmed one holds still and twitches slowly.
+const TAIL_TEMPO_MS: Record<MascotMood, number> = {
+  calm: 1500,
+  curious: 1100,
+  alert: 2200,
+  celebrate: 520,
+  chill: 2600,
+  confused: 1800,
+};
 
 export function SubtrakMascot({
   mood,
@@ -60,12 +85,15 @@ export function SubtrakMascot({
   onInteract,
   cueText,
   trackCursor = false,
+  idle,
 }: SubtrakMascotProps) {
   const { colors, isDark } = useTheme();
   const reducedMotion = useReducedMotion();
+  const alive = (idle ?? size >= 30) && !reducedMotion;
+  const { blinking, idleGaze } = useTrakIdle(alive);
 
   const [happyBlink, setHappyBlink] = useState(false);
-  const [gaze, setGaze] = useState({ x: 0, y: 0 });
+  const [pointerGaze, setPointerGaze] = useState<{ x: number; y: number } | null>(null);
   const containerRef = useRef<React.ComponentRef<typeof View>>(null);
   const blinkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevMoodRef = useRef<MascotMood>(mood);
@@ -82,11 +110,14 @@ export function SubtrakMascot({
   const [tapScale] = useState(() => new Animated.Value(1));
   const [hopY] = useState(() => new Animated.Value(0));
   const [moodScale] = useState(() => new Animated.Value(1));
+  const [breathe] = useState(() => new Animated.Value(0));
+  const [tailSway] = useState(() => new Animated.Value(0));
 
-  // Entrance motion honoring `useReducedMotion`
+  const nativeDriver = Platform.OS !== 'web';
+
+  // Entrance motion honoring reduced motion
   useEffect(() => {
     if (!animateEntrance) return;
-    const nativeDriver = Platform.OS !== 'web';
 
     if (reducedMotion) {
       opacity.stopAnimation();
@@ -117,9 +148,9 @@ export function SubtrakMascot({
         useNativeDriver: nativeDriver,
       }),
     ]).start();
-  }, [animateEntrance, reducedMotion, opacity, scale, translateY]);
+  }, [animateEntrance, reducedMotion, opacity, scale, translateY, nativeDriver]);
 
-  // Subtle interruptible micro-settle when mood shifts (effect-only ref read)
+  // Small squash-and-settle when the mood changes
   useEffect(() => {
     if (prevMoodRef.current === mood) return;
     prevMoodRef.current = mood;
@@ -130,7 +161,6 @@ export function SubtrakMascot({
       return;
     }
 
-    const nativeDriver = Platform.OS !== 'web';
     moodScale.stopAnimation();
     moodScale.setValue(0.95);
     Animated.spring(moodScale, {
@@ -138,7 +168,62 @@ export function SubtrakMascot({
       ...MOTION_SPRING.snappy,
       useNativeDriver: nativeDriver,
     }).start();
-  }, [mood, reducedMotion, moodScale]);
+  }, [mood, reducedMotion, moodScale, nativeDriver]);
+
+  // Breathing: a slow 3.4s in/out, the cue that something is alive
+  useEffect(() => {
+    if (!alive) {
+      breathe.stopAnimation();
+      breathe.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(breathe, {
+          toValue: 1,
+          duration: 1700,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: nativeDriver,
+        }),
+        Animated.timing(breathe, {
+          toValue: 0,
+          duration: 1700,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: nativeDriver,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [alive, breathe, nativeDriver]);
+
+  // Tail sway, tempo set by mood
+  useEffect(() => {
+    if (!alive) {
+      tailSway.stopAnimation();
+      tailSway.setValue(0);
+      return;
+    }
+    const half = TAIL_TEMPO_MS[mood];
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(tailSway, {
+          toValue: 1,
+          duration: half,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: nativeDriver,
+        }),
+        Animated.timing(tailSway, {
+          toValue: -1,
+          duration: half,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: nativeDriver,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [alive, mood, tailSway, nativeDriver]);
 
   useEffect(() => {
     return () => {
@@ -148,7 +233,7 @@ export function SubtrakMascot({
     };
   }, []);
 
-  // Desktop cursor tracking cleanly gated on `!reducedMotion`
+  // Desktop cursor tracking (web only), gated on reduced motion
   useEffect(() => {
     if (
       !trackCursor ||
@@ -182,9 +267,10 @@ export function SubtrakMascot({
         const dy = clientY - cy;
         const angle = Math.atan2(dy, dx);
         const strength = Math.min(1, Math.hypot(dx, dy) / 280);
-        const gx = Math.cos(angle) * strength * 2.0;
-        const gy = Math.sin(angle) * strength * 1.35;
-        setGaze({ x: gx, y: gy });
+        setPointerGaze({
+          x: Math.cos(angle) * strength,
+          y: Math.sin(angle) * strength,
+        });
       });
     };
 
@@ -202,10 +288,10 @@ export function SubtrakMascot({
   const handleTap = () => {
     if (!interactive) return;
     setHappyBlink(true);
+    tapFeedback();
     onInteract?.();
 
     if (!reducedMotion) {
-      const nativeDriver = Platform.OS !== 'web';
       tapScale.stopAnimation();
       hopY.stopAnimation();
 
@@ -225,8 +311,8 @@ export function SubtrakMascot({
         ]),
         Animated.sequence([
           Animated.timing(hopY, {
-            toValue: -3,
-            duration: 95,
+            toValue: -Math.max(3, size * 0.06),
+            duration: 110,
             easing: Easing.out(Easing.quad),
             useNativeDriver: nativeDriver,
           }),
@@ -247,291 +333,179 @@ export function SubtrakMascot({
     }, 1000);
   };
 
-  const furFill = isDark ? '#272623' : '#181715';
-  const furStroke = isDark ? '#66635C' : undefined;
-  const innerEar = isDark ? '#3D3B36' : '#2C2A27';
+  // Neutral blacks that sit right on the system grays
+  const furFill = isDark ? '#2C2C2E' : '#1C1C1E';
+  const furStroke = isDark ? '#636366' : undefined;
+  const innerEar = isDark ? '#48484A' : '#3A3A3C';
+  const whisker = isDark ? '#7C7C80' : '#AEAEB2';
   const eyeWhite = '#FFFFFF';
-  const pupilInk = '#181715';
+  const pupilInk = '#1C1C1E';
   const coralNose = '#FF8C73';
-  const shadowFill = isDark ? 'rgba(0, 0, 0, 0.36)' : 'rgba(23, 19, 14, 0.10)';
-  const collarEmerald = isDark ? '#10C97E' : '#009E60';
-  const collarAmber = isDark ? '#FFB020' : '#D96B00';
+  const shadowFill = isDark ? 'rgba(0, 0, 0, 0.5)' : 'rgba(0, 0, 0, 0.08)';
+  const collarGreen = isDark ? '#30D158' : '#34C759';
+  const collarOrange = isDark ? '#FF9F0A' : '#FF9500';
   const metaStroke = colors.textMuted;
 
   const effectiveMood: MascotMood =
     interactive && happyBlink && mood !== 'confused' ? 'celebrate' : mood;
-  const activeGaze = reducedMotion ? { x: 0, y: 0 } : gaze;
+  const gaze =
+    trackCursor && pointerGaze && !reducedMotion ? pointerGaze : idleGaze;
 
-  const renderTail = (path: string) => {
-    if (isDark) {
-      return (
-        <Path
-          d={path}
-          fill="none"
-          stroke="#66635C"
-          strokeWidth={7.8}
-          strokeLinecap="round"
-        />
-      );
-    }
-    return (
-      <Path
-        d={path}
-        fill="none"
-        stroke={furFill}
-        strokeWidth={6}
-        strokeLinecap="round"
-      />
+  const renderTailStroke = (path: string) =>
+    isDark ? (
+      <>
+        <Path d={path} fill="none" stroke={furStroke} strokeWidth={7.8} strokeLinecap="round" />
+        <Path d={path} fill="none" stroke={furFill} strokeWidth={5} strokeLinecap="round" />
+      </>
+    ) : (
+      <Path d={path} fill="none" stroke={furFill} strokeWidth={6} strokeLinecap="round" />
     );
-  };
+
+  const renderWhiskers = () => (
+    <>
+      <Line x1="25" y1="45" x2="11" y2="43" stroke={whisker} strokeWidth={1.3} strokeLinecap="round" />
+      <Line x1="25" y1="49" x2="12" y2="50" stroke={whisker} strokeWidth={1.3} strokeLinecap="round" />
+      <Line x1="71" y1="45" x2="85" y2="43" stroke={whisker} strokeWidth={1.3} strokeLinecap="round" />
+      <Line x1="71" y1="49" x2="84" y2="50" stroke={whisker} strokeWidth={1.3} strokeLinecap="round" />
+    </>
+  );
 
   const renderStandardEyes = (offsetX = 0, bigAlert = false) => {
     const rOuter = bigAlert ? 6.1 : 5.4;
     const rPupil = bigAlert ? 2.5 : 3.0;
     const lx = 38 + offsetX;
     const rx = 58 + offsetX;
-    const gx = trackCursor ? activeGaze.x : offsetX > 0 ? 0.8 : 0;
-    const gy = trackCursor ? activeGaze.y : 0;
+
+    if (blinking) {
+      return (
+        <>
+          <Path d={`M ${lx - 4.6} 40 Q ${lx} 42.6 ${lx + 4.6} 40`} fill="none" stroke={eyeWhite} strokeWidth={2.2} strokeLinecap="round" />
+          <Path d={`M ${rx - 4.6} 40 Q ${rx} 42.6 ${rx + 4.6} 40`} fill="none" stroke={eyeWhite} strokeWidth={2.2} strokeLinecap="round" />
+        </>
+      );
+    }
+
+    const maxShift = rOuter - rPupil - 0.4;
+    const base = offsetX > 0 ? 0.8 : 0;
+    const gx = Math.max(-maxShift, Math.min(maxShift, base + gaze.x * maxShift));
+    const gy = Math.max(-maxShift, Math.min(maxShift, gaze.y * maxShift * 0.7));
     return (
       <>
         <Circle cx={lx} cy="39.5" r={rOuter} fill={eyeWhite} />
         <Circle cx={lx + gx} cy={39.5 + gy} r={rPupil} fill={pupilInk} />
-        <Circle
-          cx={lx + 1.4 + gx * 0.55}
-          cy={37.6 + gy * 0.55}
-          r="1.35"
-          fill={eyeWhite}
-        />
+        <Circle cx={lx + 1.4 + gx * 0.55} cy={37.6 + gy * 0.55} r="1.35" fill={eyeWhite} />
 
         <Circle cx={rx} cy="39.5" r={rOuter} fill={eyeWhite} />
         <Circle cx={rx + gx} cy={39.5 + gy} r={rPupil} fill={pupilInk} />
-        <Circle
-          cx={rx + 1.4 + gx * 0.55}
-          cy={37.6 + gy * 0.55}
-          r="1.35"
-          fill={eyeWhite}
-        />
+        <Circle cx={rx + 1.4 + gx * 0.55} cy={37.6 + gy * 0.55} r="1.35" fill={eyeWhite} />
       </>
     );
   };
 
-  const renderSeatedIllustration = () => {
+  const renderSeatedFace = (seatedMood: Exclude<MascotMood, 'chill'>) => {
+    switch (seatedMood) {
+      case 'calm':
+        return (
+          <>
+            {renderStandardEyes(0, false)}
+            <Circle cx="48" cy="45.2" r="1.9" fill={coralNose} />
+            <Path d="M 45.2 48.2 Q 48 50.4 50.8 48.2" fill="none" stroke={eyeWhite} strokeWidth={1.5} strokeLinecap="round" />
+          </>
+        );
+      case 'curious':
+        return (
+          <>
+            {renderStandardEyes(1.2, false)}
+            <Circle cx="49" cy="45.2" r="1.9" fill={coralNose} />
+            <Path d="M 46.8 48.6 Q 49 49.6 51.2 48.6" fill="none" stroke={eyeWhite} strokeWidth={1.4} strokeLinecap="round" />
+          </>
+        );
+      case 'alert':
+        return (
+          <>
+            {renderStandardEyes(0, true)}
+            <Circle cx="48" cy="45.2" r="1.9" fill={coralNose} />
+            <Line x1="45.5" y1="49" x2="50.5" y2="49" stroke={eyeWhite} strokeWidth={1.7} strokeLinecap="round" />
+          </>
+        );
+      case 'celebrate':
+        return (
+          <>
+            <Path d="M 33 40.5 Q 38 34.5 43 40.5" fill="none" stroke={eyeWhite} strokeWidth={2.8} strokeLinecap="round" />
+            <Path d="M 53 40.5 Q 58 34.5 63 40.5" fill="none" stroke={eyeWhite} strokeWidth={2.8} strokeLinecap="round" />
+            <Circle cx="30" cy="45" r="2.6" fill={coralNose} opacity={0.75} />
+            <Circle cx="66" cy="45" r="2.6" fill={coralNose} opacity={0.75} />
+            <Circle cx="48" cy="44.8" r="1.8" fill={coralNose} />
+            <Path d="M 44 48 Q 48 52 52 48" fill="none" stroke={eyeWhite} strokeWidth={2.1} strokeLinecap="round" />
+          </>
+        );
+      case 'confused':
+        return (
+          <>
+            {blinking ? (
+              <Path d="M 33 40.5 Q 37.5 43 42 40.5" fill="none" stroke={eyeWhite} strokeWidth={2.2} strokeLinecap="round" />
+            ) : (
+              <>
+                <Circle cx="37.5" cy="40" r="5.4" fill={eyeWhite} />
+                <Circle cx="38" cy="40" r="2.8" fill={pupilInk} />
+                <Circle cx="39.4" cy="38.2" r="1.2" fill={eyeWhite} />
+              </>
+            )}
+            <Path d="M 53.5 34.5 Q 58.5 32.5 62.5 35" fill="none" stroke={eyeWhite} strokeWidth={1.8} strokeLinecap="round" />
+            <Circle cx="58" cy="40" r="3.4" fill={eyeWhite} />
+            <Circle cx="58" cy="40" r="1.8" fill={pupilInk} />
+            <Circle cx="48" cy="45.5" r="1.8" fill={coralNose} />
+            <Path d="M 45.5 49 Q 48 47.6 50.5 49" fill="none" stroke={eyeWhite} strokeWidth={1.6} strokeLinecap="round" />
+          </>
+        );
+    }
+  };
+
+  const renderSeatedBody = () => {
     const seatedMood = effectiveMood as Exclude<MascotMood, 'chill'>;
-    const tailPath = TAIL_PATHS[seatedMood];
     const headRotation =
       seatedMood === 'curious' ? -7 : seatedMood === 'confused' ? 8 : 0;
-    const collarColor = seatedMood === 'alert' ? collarAmber : collarEmerald;
+    const collarColor = seatedMood === 'alert' ? collarOrange : collarGreen;
 
     return (
       <>
-        <Ellipse cx="48" cy="84" rx="25" ry="4.5" fill={shadowFill} />
+        <Path d={SEATED_BODY_PATH} fill={furFill} stroke={furStroke} strokeWidth={isDark ? 1.5 : 0} strokeLinejoin="round" />
 
-        {renderTail(tailPath)}
-
-        {/* Chubby rounded torso */}
-        <Path
-          d={SEATED_BODY_PATH}
-          fill={furFill}
-          stroke={furStroke}
-          strokeWidth={isDark ? 1.5 : 0}
-          strokeLinejoin="round"
-        />
-
-        {isDark ? (
-          <Path
-            d={tailPath}
-            fill="none"
-            stroke={furFill}
-            strokeWidth={5}
-            strokeLinecap="round"
-          />
-        ) : null}
-
-        {/* Subtle tucked paw pads / dividers */}
+        {/* Tucked paws */}
         <Ellipse cx="41" cy="80.5" rx="3.5" ry="2.2" fill={innerEar} />
         <Ellipse cx="55" cy="80.5" rx="3.5" ry="2.2" fill={innerEar} />
 
-        {/* Collar ring + semantic charm */}
-        <Circle cx="48" cy="65" r="4.2" fill={collarColor} />
+        {/* Collar band + charm: green when all is well, orange when a charge is close */}
+        <Path d="M 34 60.5 Q 48 65.5 62 60.5" fill="none" stroke={collarColor} strokeWidth={2.4} strokeLinecap="round" />
+        <Circle cx="48" cy="66" r="3.8" fill={collarColor} />
 
-        {/* Expressive Tilting Head */}
-        <G
-          transform={
-            headRotation ? `rotate(${headRotation} 48 44)` : undefined
-          }
-        >
-          <Path
-            d={SEATED_HEAD_PATH}
-            fill={furFill}
-            stroke={furStroke}
-            strokeWidth={isDark ? 1.5 : 0}
-            strokeLinejoin="round"
-          />
-
-          {/* Soft inner ears */}
+        <G transform={headRotation ? `rotate(${headRotation} 48 44)` : undefined}>
+          <Path d={SEATED_HEAD_PATH} fill={furFill} stroke={furStroke} strokeWidth={isDark ? 1.5 : 0} strokeLinejoin="round" />
           <Path d="M 27 28 L 26.5 18 L 35 24.5 Z" fill={innerEar} />
           <Path d="M 69 28 L 69.5 18 L 61 24.5 Z" fill={innerEar} />
-
-          {seatedMood === 'calm' ? (
-            <>
-              {renderStandardEyes(0, false)}
-              <Circle cx="48" cy="45.2" r="1.9" fill={coralNose} />
-              <Path
-                d="M 45.2 48.2 Q 48 50.4 50.8 48.2"
-                fill="none"
-                stroke={eyeWhite}
-                strokeWidth={1.5}
-                strokeLinecap="round"
-              />
-            </>
-          ) : null}
-
-          {seatedMood === 'curious' ? (
-            <>
-              {renderStandardEyes(1.2, false)}
-              <Circle cx="49" cy="45.2" r="1.9" fill={coralNose} />
-            </>
-          ) : null}
-
-          {seatedMood === 'alert' ? (
-            <>
-              {renderStandardEyes(0, true)}
-              <Circle cx="48" cy="45.2" r="1.9" fill={coralNose} />
-              <Line
-                x1="45.5"
-                y1="49"
-                x2="50.5"
-                y2="49"
-                stroke={eyeWhite}
-                strokeWidth={1.7}
-                strokeLinecap="round"
-              />
-            </>
-          ) : null}
-
-          {seatedMood === 'celebrate' ? (
-            <>
-              <Path
-                d="M 33 40.5 Q 38 34.5 43 40.5"
-                fill="none"
-                stroke={eyeWhite}
-                strokeWidth={2.8}
-                strokeLinecap="round"
-              />
-              <Path
-                d="M 53 40.5 Q 58 34.5 63 40.5"
-                fill="none"
-                stroke={eyeWhite}
-                strokeWidth={2.8}
-                strokeLinecap="round"
-              />
-              <Circle cx="30" cy="45" r="2.6" fill={coralNose} opacity={0.75} />
-              <Circle cx="66" cy="45" r="2.6" fill={coralNose} opacity={0.75} />
-              <Circle cx="48" cy="44.8" r="1.8" fill={coralNose} />
-              <Path
-                d="M 44 48 Q 48 52 52 48"
-                fill="none"
-                stroke={eyeWhite}
-                strokeWidth={2.1}
-                strokeLinecap="round"
-              />
-            </>
-          ) : null}
-
-          {seatedMood === 'confused' ? (
-            <>
-              <Circle cx="37.5" cy="40" r="5.4" fill={eyeWhite} />
-              <Circle cx="38" cy="40" r="2.8" fill={pupilInk} />
-              <Circle cx="39.4" cy="38.2" r="1.2" fill={eyeWhite} />
-
-              <Path
-                d="M 53.5 34.5 Q 58.5 32.5 62.5 35"
-                fill="none"
-                stroke={eyeWhite}
-                strokeWidth={1.8}
-                strokeLinecap="round"
-              />
-              <Circle cx="58" cy="40" r="3.4" fill={eyeWhite} />
-              <Circle cx="58" cy="40" r="1.8" fill={pupilInk} />
-
-              <Circle cx="48" cy="45.5" r="1.8" fill={coralNose} />
-              <Path
-                d="M 45.5 49 Q 48 47.6 50.5 49"
-                fill="none"
-                stroke={eyeWhite}
-                strokeWidth={1.6}
-                strokeLinecap="round"
-              />
-            </>
-          ) : null}
+          {renderWhiskers()}
+          {renderSeatedFace(seatedMood)}
         </G>
 
-        {/* Minimal tactile mood cues */}
         {seatedMood === 'alert' ? (
           <>
-            <Line
-              x1="83"
-              y1="14"
-              x2="83"
-              y2="25"
-              stroke={collarAmber}
-              strokeWidth={3.2}
-              strokeLinecap="round"
-            />
-            <Circle cx="83" cy="30.5" r="2.1" fill={collarAmber} />
+            <Line x1="83" y1="14" x2="83" y2="25" stroke={collarOrange} strokeWidth={3.2} strokeLinecap="round" />
+            <Circle cx="83" cy="30.5" r="2.1" fill={collarOrange} />
           </>
         ) : null}
 
         {seatedMood === 'celebrate' ? (
           <>
-            <Line
-              x1="13"
-              y1="20"
-              x2="13"
-              y2="28"
-              stroke={collarEmerald}
-              strokeWidth={2.4}
-              strokeLinecap="round"
-            />
-            <Line
-              x1="9"
-              y1="24"
-              x2="17"
-              y2="24"
-              stroke={collarEmerald}
-              strokeWidth={2.4}
-              strokeLinecap="round"
-            />
-            <Line
-              x1="83"
-              y1="15"
-              x2="83"
-              y2="23"
-              stroke={collarEmerald}
-              strokeWidth={2.4}
-              strokeLinecap="round"
-            />
-            <Line
-              x1="79"
-              y1="19"
-              x2="87"
-              y2="19"
-              stroke={collarEmerald}
-              strokeWidth={2.4}
-              strokeLinecap="round"
-            />
+            <Line x1="13" y1="20" x2="13" y2="28" stroke={collarGreen} strokeWidth={2.4} strokeLinecap="round" />
+            <Line x1="9" y1="24" x2="17" y2="24" stroke={collarGreen} strokeWidth={2.4} strokeLinecap="round" />
+            <Line x1="83" y1="15" x2="83" y2="23" stroke={collarGreen} strokeWidth={2.4} strokeLinecap="round" />
+            <Line x1="79" y1="19" x2="87" y2="19" stroke={collarGreen} strokeWidth={2.4} strokeLinecap="round" />
           </>
         ) : null}
 
         {seatedMood === 'confused' ? (
           <>
-            <Path
-              d="M 79 19.5 A 3.8 3.8 0 1 1 83.8 23.2 C 83 24.4 82 25.2 82 27"
-              fill="none"
-              stroke={metaStroke}
-              strokeWidth={2.5}
-              strokeLinecap="round"
-            />
+            <Path d="M 79 19.5 A 3.8 3.8 0 1 1 83.8 23.2 C 83 24.4 82 25.2 82 27" fill="none" stroke={metaStroke} strokeWidth={2.5} strokeLinecap="round" />
             <Circle cx="82" cy="31.8" r="1.7" fill={metaStroke} />
           </>
         ) : null}
@@ -539,73 +513,18 @@ export function SubtrakMascot({
     );
   };
 
-  const renderChillIllustration = () => {
-    const chillTail = 'M 69 80 C 80 80 83 71 75 66';
-
-    return (
-      <>
-        <Ellipse cx="48" cy="84" rx="28" ry="4.5" fill={shadowFill} />
-
-        {renderTail(chillTail)}
-
-        <Path
-          d={CHILL_BODY_PATH}
-          fill={furFill}
-          stroke={furStroke}
-          strokeWidth={isDark ? 1.5 : 0}
-          strokeLinejoin="round"
-        />
-
-        {isDark ? (
-          <Path
-            d={chillTail}
-            fill="none"
-            stroke={furFill}
-            strokeWidth={5}
-            strokeLinecap="round"
-          />
-        ) : null}
-
-        <Path
-          d={CHILL_HEAD_PATH}
-          fill={furFill}
-          stroke={furStroke}
-          strokeWidth={isDark ? 1.5 : 0}
-          strokeLinejoin="round"
-        />
-
-        {/* Peaceful closed eyes & blush */}
-        <Path
-          d="M 25.5 63.5 Q 29 67.2 32.5 63.5"
-          fill="none"
-          stroke={eyeWhite}
-          strokeWidth={2.3}
-          strokeLinecap="round"
-        />
-        <Path
-          d="M 38.5 63.5 Q 42 67.2 45.5 63.5"
-          fill="none"
-          stroke={eyeWhite}
-          strokeWidth={2.3}
-          strokeLinecap="round"
-        />
-        <Circle cx="35.5" cy="68.5" r="1.7" fill={coralNose} />
-
-        {/* Collar emerald charm */}
-        <Circle cx="53.5" cy="76" r="3.6" fill={collarEmerald} />
-
-        {/* Crisp sleeping z */}
-        <Path
-          d="M 67 34 H 76 L 67 43 H 76"
-          fill="none"
-          stroke={metaStroke}
-          strokeWidth={2.1}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </>
-    );
-  };
+  const renderChillBody = () => (
+    <>
+      <Path d={CHILL_BODY_PATH} fill={furFill} stroke={furStroke} strokeWidth={isDark ? 1.5 : 0} strokeLinejoin="round" />
+      <Path d={CHILL_HEAD_PATH} fill={furFill} stroke={furStroke} strokeWidth={isDark ? 1.5 : 0} strokeLinejoin="round" />
+      {/* Peaceful closed eyes */}
+      <Path d="M 25.5 63.5 Q 29 67.2 32.5 63.5" fill="none" stroke={eyeWhite} strokeWidth={2.3} strokeLinecap="round" />
+      <Path d="M 38.5 63.5 Q 42 67.2 45.5 63.5" fill="none" stroke={eyeWhite} strokeWidth={2.3} strokeLinecap="round" />
+      <Circle cx="35.5" cy="68.5" r="1.7" fill={coralNose} />
+      <Circle cx="53.5" cy="76" r="3.4" fill={collarGreen} />
+      <Path d="M 67 34 H 76 L 67 43 H 76" fill="none" stroke={metaStroke} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  );
 
   const decorativeProps =
     Platform.OS === 'web'
@@ -615,18 +534,25 @@ export function SubtrakMascot({
           importantForAccessibility: 'no-hide-descendants' as const,
         } as const);
 
-  const svg = (
-    <Svg width={size} height={size} viewBox="0 0 96 96" {...decorativeProps}>
-      {effectiveMood === 'chill'
-        ? renderChillIllustration()
-        : renderSeatedIllustration()}
-    </Svg>
-  );
+  const isChill = effectiveMood === 'chill';
+  const tailPath = isChill
+    ? CHILL_TAIL_PATH
+    : TAIL_PATHS[effectiveMood as Exclude<MascotMood, 'chill'>];
+  const tailRoot = isChill ? CHILL_TAIL_ROOT : SEATED_TAIL_ROOT;
 
-  const combinedScale = Animated.multiply(
-    Animated.multiply(scale, tapScale),
-    moodScale
-  );
+  // Rotate the tail layer around its root: translate to pivot, rotate, translate back.
+  const pivotX = (tailRoot.x / VIEWBOX - 0.5) * size;
+  const pivotY = (tailRoot.y / VIEWBOX - 0.5) * size;
+  const tailRotate = tailSway.interpolate({
+    inputRange: [-1, 1],
+    outputRange: ['-7deg', '9deg'],
+  });
+
+  // Breathing scales from the floor up so Trak never floats off its shadow.
+  const breatheScaleY = breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03] });
+  const breatheLift = breathe.interpolate({ inputRange: [0, 1], outputRange: [0, -size * 0.012] });
+
+  const combinedScale = Animated.multiply(Animated.multiply(scale, tapScale), moodScale);
   const combinedY = Animated.add(translateY, hopY);
 
   const animatedWrapper = (
@@ -639,7 +565,39 @@ export function SubtrakMascot({
           transform: [{ scale: combinedScale }, { translateY: combinedY }],
         }}
       >
-        {svg}
+        <Svg width={size} height={size} viewBox="0 0 96 96" style={StyleSheet.absoluteFill} {...decorativeProps}>
+          <Ellipse cx="48" cy="84" rx={isChill ? 28 : 25} ry="4.5" fill={shadowFill} />
+        </Svg>
+
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              transform: [
+                { translateX: pivotX },
+                { translateY: pivotY },
+                { rotate: tailRotate },
+                { translateX: -pivotX },
+                { translateY: -pivotY },
+              ],
+            },
+          ]}
+        >
+          <Svg width={size} height={size} viewBox="0 0 96 96" {...decorativeProps}>
+            {renderTailStroke(tailPath)}
+          </Svg>
+        </Animated.View>
+
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            { transform: [{ translateY: breatheLift }, { scaleY: breatheScaleY }] },
+          ]}
+        >
+          <Svg width={size} height={size} viewBox="0 0 96 96" {...decorativeProps}>
+            {isChill ? renderChillBody() : renderSeatedBody()}
+          </Svg>
+        </Animated.View>
       </Animated.View>
     </View>
   );
@@ -652,11 +610,9 @@ export function SubtrakMascot({
           onPress={handleTap}
           hitSlop={6}
           accessibilityRole="button"
-          accessibilityLabel="Tap Trak the Subtrak cat"
-          style={[
-            styles.pressable,
-            { minWidth: hitMin, minHeight: hitMin },
-          ]}
+          accessibilityLabel="Trak, the Subtrak cat"
+          accessibilityHint="Plays a short animation"
+          style={[styles.pressable, { minWidth: hitMin, minHeight: hitMin }]}
         >
           {animatedWrapper}
         </Pressable>
@@ -674,7 +630,7 @@ export function SubtrakMascot({
               },
             ]}
           >
-            {cueText ?? (happyBlink ? 'purr~ watching your bills' : '↗ tap Trak')}
+            {cueText ?? (happyBlink ? 'Purr. Watching your bills.' : 'Say hi to Trak')}
           </Text>
         ) : null}
       </View>
@@ -694,8 +650,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cueText: {
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: -0.1,
+    fontSize: 13,
+    fontWeight: '500',
   },
 });
