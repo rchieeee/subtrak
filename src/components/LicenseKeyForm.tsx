@@ -2,24 +2,26 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { PAYMENT_CONFIG } from '../config/payments';
 import { useToast } from '../context/ToastContext';
-import { FREE_ACTIVE_LIMIT } from '../lib/entitlements';
 import { successFeedback } from '../lib/haptics';
 import { checkLicenseKey, normalizeLicenseKey } from '../lib/license';
+import { formatFriendlyDate, getTodayLocalDateString } from '../lib/money';
+import { PLAN_NAMES } from '../lib/payments';
 import { useSubscriptionStore } from '../store/useSubscriptionStore';
 import { FONT_SANS, RADIUS, useTheme } from '../theme/theme';
 import { Button } from './ui/Button';
 
-type KeyError = 'malformed' | 'invalid' | 'revoked';
+type KeyError = 'malformed' | 'invalid' | 'revoked' | 'ended';
 
-const ERROR_TEXT: Record<KeyError, string> = {
+const ERROR_TEXT: Record<Exclude<KeyError, 'ended'>, string> = {
   malformed: 'That isn’t a whole key. Copy everything from SUBTRAK- to the end.',
   invalid: 'That key isn’t valid. Copy it again from the message you got.',
   revoked: 'This key has been turned off. Message us if you think that’s a mistake.',
 };
 
 /**
- * Takes a license key and turns Pro on. The check runs on the device
- * (lib/license.ts), so it works offline and never sends the key anywhere.
+ * Takes a license key and turns Plus or Pro on until the key's last day.
+ * The check runs on the device (lib/license.ts), so it works offline and
+ * never sends the key anywhere.
  */
 export function LicenseKeyForm({
   onActivated,
@@ -31,9 +33,10 @@ export function LicenseKeyForm({
 }) {
   const { colors } = useTheme();
   const { showToast } = useToast();
-  const activateProLicense = useSubscriptionStore((s) => s.activateProLicense);
+  const activateLicense = useSubscriptionStore((s) => s.activateLicense);
   const [key, setKey] = useState('');
   const [error, setError] = useState<KeyError | null>(null);
+  const [endedOn, setEndedOn] = useState('');
 
   const hasText = key.trim().length > 0;
 
@@ -48,21 +51,35 @@ export function LicenseKeyForm({
       setError(result.reason);
       return;
     }
-    activateProLicense({
+    const today = getTodayLocalDateString();
+    if (today > result.validUntil) {
+      setEndedOn(result.validUntil);
+      setError('ended');
+      return;
+    }
+    activateLicense({
       key: normalizeLicenseKey(key),
       serial: result.serial,
       tier: result.tier,
+      validUntil: result.validUntil,
       activatedAt: new Date().toISOString(),
     });
     successFeedback();
     showToast({
-      message: 'Subtrak Pro is on',
-      detail: `You can now track more than ${FREE_ACTIVE_LIMIT} subscriptions.`,
+      message: `Subtrak ${PLAN_NAMES[result.tier]} is on`,
+      detail: `Until ${formatFriendlyDate(result.validUntil, { weekday: true }, today)}`,
       tone: 'success',
     });
     setKey('');
     onActivated?.();
   };
+
+  const errorText =
+    error === 'ended'
+      ? `This key ended on ${formatFriendlyDate(endedOn)}. Pay for another month to get a new one.`
+      : error
+      ? ERROR_TEXT[error]
+      : '';
 
   return (
     <View style={styles.wrap}>
@@ -91,11 +108,11 @@ export function LicenseKeyForm({
           accessibilityRole="alert"
           style={[styles.error, { color: colors.danger }]}
         >
-          {ERROR_TEXT[error]}
+          {errorText}
         </Text>
       ) : null}
       <Button
-        label="Turn on Pro"
+        label="Use this key"
         variant="primary"
         size="lg"
         fullWidth

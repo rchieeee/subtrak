@@ -20,6 +20,7 @@ export default function AppSectionLayout() {
         }}
       />
       <Stack.Screen name="detail" />
+      <Stack.Screen name="away" />
     </Stack>
   );
 }

@@ -1,82 +1,119 @@
 import type { AppIconName } from '../components/ui/AppIcon';
 import { PAYMENT_CONFIG, type PaymentConfig } from '../config/payments';
-import type { Entitlement } from '../types/subscription';
-import { checkLicenseKey } from './license';
-import { isProOnSale } from './payments';
+import type { EntitlementPlan, Entitlement, PaidPlan } from '../types/subscription';
+import { checkLicenseKey, type LicenseCheck } from './license';
+import { getDaysUntil, getTodayLocalDateString } from './money';
+import { isAnyPlanOnSale } from './payments';
 
 export const FREE_ACTIVE_LIMIT = 3;
 
 type KeyCheckConfig = Pick<PaymentConfig, 'licensePublicKey' | 'revokedSerials'>;
-const keyChecks = new Map<string, boolean>();
+const keyChecks = new Map<string, LicenseCheck>();
+
+function checkCached(key: string, config: KeyCheckConfig): LicenseCheck {
+  const cacheKey = `${config.licensePublicKey}|${config.revokedSerials.join(',')}|${key}`;
+  let result = keyChecks.get(cacheKey);
+  if (!result) {
+    result = checkLicenseKey(key, config.licensePublicKey, config.revokedSerials);
+    keyChecks.set(cacheKey, result);
+  }
+  return result;
+}
+
+export interface PlanStatus {
+  plan: EntitlementPlan;
+  /** Last day of the current key (inclusive); set on Plus and Pro. */
+  validUntil?: string;
+  /** Days after today the key still works: 0 on its last day. */
+  daysLeft?: number;
+  /** Set when a key ran out, so the app can say which and when. */
+  ended?: { plan: PaidPlan; on: string };
+}
 
 /**
- * Pro needs a stored license key that still passes its signature check, so a
- * revoked key (or a hand-edited "pro" in storage) stops working. Results are
- * cached because this runs on every render that gates a feature.
+ * The plan this device has today. The stored key is re-checked every time
+ * (signature, revocation, end date), so a revoked key, an ended month or a
+ * hand-edited "pro" in storage all fall back to Free. The check is cached
+ * because it runs on every render that gates a feature.
  */
-export function isPro(entitlement: Entitlement, config: KeyCheckConfig = PAYMENT_CONFIG): boolean {
-  if (entitlement.plan !== 'pro' || !entitlement.license) return false;
-  if (entitlement.expiresAt && new Date(entitlement.expiresAt).getTime() <= Date.now()) return false;
-  const cacheKey = `${config.licensePublicKey}|${config.revokedSerials.join(',')}|${entitlement.license.key}`;
-  let ok = keyChecks.get(cacheKey);
-  if (ok === undefined) {
-    ok = checkLicenseKey(entitlement.license.key, config.licensePublicKey, config.revokedSerials).ok;
-    keyChecks.set(cacheKey, ok);
+export function getPlanStatus(
+  entitlement: Entitlement,
+  today: string = getTodayLocalDateString(),
+  config: KeyCheckConfig = PAYMENT_CONFIG
+): PlanStatus {
+  const license = entitlement.license;
+  if (!license) return { plan: 'free' };
+  const result = checkCached(license.key, config);
+  if (!result.ok) return { plan: 'free' };
+  if (today > result.validUntil) {
+    return { plan: 'free', ended: { plan: result.tier, on: result.validUntil } };
   }
-  return ok;
+  return {
+    plan: result.tier,
+    validUntil: result.validUntil,
+    daysLeft: getDaysUntil(result.validUntil, today),
+  };
+}
+
+/** Plus and Pro track any number of subscriptions and export a spreadsheet. */
+export function hasPlus(entitlement: Entitlement, today?: string): boolean {
+  return getPlanStatus(entitlement, today).plan !== 'free';
+}
+
+/** Away mode and the year of renewals in your calendar. */
+export function hasPro(entitlement: Entitlement, today?: string): boolean {
+  return getPlanStatus(entitlement, today).plan === 'pro';
+}
+
+/** Someone who has pasted a key before is no longer a first-time buyer. */
+export function isFirstPurchase(entitlement: Entitlement): boolean {
+  return !entitlement.license;
 }
 
 export function canAddActiveSubscription(
   activeCount: number,
   entitlement: Entitlement
 ): boolean {
-  if (isPro(entitlement)) return true;
+  if (hasPlus(entitlement)) return true;
   return activeCount < FREE_ACTIVE_LIMIT;
 }
 
 /** Shown when the free limit blocks adding a plan. Says what the person can do today. */
-export function getLimitReachedMessage(proOnSale: boolean): string {
-  return proOnSale
-    ? `The free plan tracks up to ${FREE_ACTIVE_LIMIT} active subscriptions. Get Pro to add more, or mark one you no longer pay for as cancelled.`
-    : `The free plan tracks up to ${FREE_ACTIVE_LIMIT} active subscriptions, and Pro isn’t available yet. To add another, mark one you no longer pay for as cancelled.`;
+export function getLimitReachedMessage(onSale: boolean): string {
+  return onSale
+    ? `The free plan tracks up to ${FREE_ACTIVE_LIMIT} active subscriptions. Plus tracks as many as you like, or you can mark one you no longer pay for as cancelled.`
+    : `The free plan tracks up to ${FREE_ACTIVE_LIMIT} active subscriptions, and Plus isn’t available yet. To add another, mark one you no longer pay for as cancelled.`;
 }
 
-export const LIMIT_REACHED_MESSAGE = getLimitReachedMessage(isProOnSale(PAYMENT_CONFIG));
+export const LIMIT_REACHED_MESSAGE = getLimitReachedMessage(isAnyPlanOnSale(PAYMENT_CONFIG));
 
-export interface ProFeatureItem {
-  id: string;
+export interface PlanFeature {
   title: string;
-  description: string;
   icon: AppIconName;
 }
 
 /**
- * Planned Pro features, shown as a roadmap while Pro is not on sale. None of these exist yet, so the
- * UI must label them as planned. Do not list anything the free app already does.
+ * What each plan does today. Only list what is built: the sheet and the
+ * landing page sell exactly this. Pro includes everything in Plus.
  */
-export const PRO_FEATURES: ProFeatureItem[] = [
-  {
-    id: 'unlimited',
-    title: `More than ${FREE_ACTIVE_LIMIT} subscriptions`,
-    description: 'Track every plan you pay for, with no limit.',
-    icon: 'infinite-outline',
-  },
-  {
-    id: 'multi-alerts',
-    title: 'More reminders',
-    description: 'Several reminders per plan, such as a week before and the morning of.',
-    icon: 'notifications-outline',
-  },
-  {
-    id: 'sync',
-    title: 'Sync across devices',
-    description: 'The same list on your phone and your computer.',
-    icon: 'cloud-done-outline',
-  },
-  {
-    id: 'family',
-    title: 'Shared plans',
-    description: 'Split a family plan and see who owes what.',
-    icon: 'people-outline',
-  },
-];
+export const PLAN_FEATURES: Record<EntitlementPlan, PlanFeature[]> = {
+  free: [
+    { title: `Up to ${FREE_ACTIVE_LIMIT} subscriptions`, icon: 'layers-outline' },
+    { title: 'Calendar, trial warnings and cancel steps', icon: 'calendar-outline' },
+    { title: 'Backups you keep', icon: 'download-outline' },
+  ],
+  plus: [
+    { title: 'As many subscriptions as you like', icon: 'infinite-outline' },
+    { title: 'Export to a spreadsheet', icon: 'table-outline' },
+  ],
+  pro: [
+    { title: 'Away mode: what renews while you’re gone', icon: 'airplane-outline' },
+    { title: 'A year of renewals in your calendar, two reminders each', icon: 'calendar-clear-outline' },
+  ],
+};
+
+/** One line per plan for the plan picker. */
+export const PLAN_SUMMARY: Record<PaidPlan, string> = {
+  plus: 'As many subscriptions as you like, and spreadsheet export.',
+  pro: 'Everything in Plus, with Away mode and a year of renewals in your calendar.',
+};

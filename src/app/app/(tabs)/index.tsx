@@ -15,7 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CycleArcCard } from '../../../components/CycleArcCard';
 import { PeekingTrak } from '../../../components/PeekingTrak';
-import { ProPreviewModal } from '../../../components/ProPreviewModal';
+import { PlansSheet } from '../../../components/PlansSheet';
 import { ServiceBadge } from '../../../components/ServiceBadge';
 import { AddCircleButton } from '../../../components/ui/AddCircleButton';
 import { AppIcon } from '../../../components/ui/AppIcon';
@@ -30,7 +30,7 @@ import { usePwaInstall } from '../../../context/PwaInstallContext';
 import { useToast } from '../../../context/ToastContext';
 import { CATEGORIES } from '../../../data/categories';
 import { QUICK_CURRENCIES } from '../../../data/currencies';
-import { canAddActiveSubscription, isPro, LIMIT_REACHED_MESSAGE } from '../../../lib/entitlements';
+import { canAddActiveSubscription, LIMIT_REACHED_MESSAGE } from '../../../lib/entitlements';
 import {
   calculateDashboardTotals,
   convertCurrency,
@@ -200,7 +200,6 @@ export default function DashboardScreen() {
       overviewCycleIdx % Math.max(1, overviewTrak.cycleMessages.length)
     ] ?? overviewTrak.message;
 
-  const userIsPro = isPro(entitlement);
 
   const handleOpenAdd = () => {
     if (!canAddActiveSubscription(totals.activeCount, entitlement)) {
@@ -707,7 +706,6 @@ export default function DashboardScreen() {
                       subscriptions={previewSubscriptions}
                       totals={previewTotals}
                       homeCurrency={homeCurrency}
-                      userIsPro={userIsPro}
                       periodView={periodView}
                       onChangePeriod={setPeriodView}
                       isPreview
@@ -739,7 +737,6 @@ export default function DashboardScreen() {
                     subscriptions={previewSubscriptions}
                     totals={previewTotals}
                     homeCurrency={homeCurrency}
-                    userIsPro={userIsPro}
                     periodView={periodView}
                     onChangePeriod={setPeriodView}
                     isPreview
@@ -765,7 +762,6 @@ export default function DashboardScreen() {
                   subscriptions={subscriptions}
                   totals={totals}
                   homeCurrency={homeCurrency}
-                  userIsPro={userIsPro}
                   periodView={periodView}
                   onChangePeriod={setPeriodView}
                   compact={isCompact}
@@ -1236,7 +1232,7 @@ export default function DashboardScreen() {
         </View>
       ) : null}
 
-      <ProPreviewModal
+      <PlansSheet
         visible={proModalVisible}
         reason={LIMIT_REACHED_MESSAGE}
         onClose={() => setProModalVisible(false)}

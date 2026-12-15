@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ProPreviewModal } from '../../components/ProPreviewModal';
+import { PlansSheet } from '../../components/PlansSheet';
 import { ServiceBadge } from '../../components/ServiceBadge';
 import { AppIcon } from '../../components/ui/AppIcon';
 import { Button } from '../../components/ui/Button';
@@ -1270,7 +1270,7 @@ export default function AddEditSubscriptionScreen() {
         </ScrollView>
       )}
 
-      <ProPreviewModal
+      <PlansSheet
         visible={proModalVisible}
         reason={LIMIT_REACHED_MESSAGE}
         onClose={() => setProModalVisible(false)}

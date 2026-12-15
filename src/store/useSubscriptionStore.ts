@@ -12,7 +12,7 @@ import type {
   CategoryId,
   CurrencyCode,
   Entitlement,
-  ProLicense,
+  PlanLicense,
   ServiceTemplate,
   Subscription,
   ThemePreference,
@@ -126,10 +126,8 @@ interface SubscriptionState {
   removePaymentMethod: (label: string) => void;
   dismissInstallNudge: () => void;
   completeOnboarding: () => void;
-  /** Pro unlocked by a license key on this device (checked in lib/entitlements). */
-  activateProLicense: (license: ProLicense) => void;
-  /** Back to the free plan on this device. */
-  clearProLicense: () => void;
+  /** Plus or Pro from a license key on this device (re-checked in lib/entitlements). */
+  activateLicense: (license: PlanLicense) => void;
   loadDemoData: () => void;
   resetAllData: () => void;
   restoreSnapshot: (snapshot: {
@@ -550,10 +548,10 @@ export const useSubscriptionStore = create<SubscriptionState>()(
 
       completeOnboarding: () => set({ hasCompletedOnboarding: true }),
 
-      activateProLicense: (license) =>
-        set({ entitlement: { plan: 'pro', expiresAt: null, license } }),
-
-      clearProLicense: () => set({ entitlement: { plan: 'free', expiresAt: null } }),
+      activateLicense: (license) =>
+        set({
+          entitlement: { plan: license.tier, expiresAt: license.validUntil, license },
+        }),
 
 
       loadDemoData: () => {

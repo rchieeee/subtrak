@@ -1,5 +1,7 @@
-import { addDaysToDateString } from './money';
-import type { Subscription } from '../types/subscription';
+import { getMonthCharges } from './calendarInsights';
+import { downloadTextFile } from './fileDownload';
+import { addDaysToDateString, formatCurrency, parseLocalDate } from './money';
+import type { CurrencyCode, Subscription } from '../types/subscription';
 
 function toIcsDate(dateStr: string): string {
   return dateStr.replace(/-/g, '');
@@ -91,25 +93,85 @@ export function downloadRenewalReminder(
 ): { ok: boolean; filename: string } {
   const filename = `subtrak-${toSafeSlug(sub.name)}-reminder.ics`;
   const icsContent = buildRenewalIcs(sub, effectiveDate, homeAmountFormatted);
+  return { ok: downloadTextFile(icsContent, filename, 'text/calendar;charset=utf-8'), filename };
+}
 
-  if (
-    typeof document !== 'undefined' &&
-    typeof Blob !== 'undefined' &&
-    typeof URL !== 'undefined'
-  ) {
-    const blob = new Blob([icsContent], {
-      type: 'text/calendar;charset=utf-8',
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    return { ok: true, filename };
+function leadDaysFor(sub: Subscription): number {
+  const raw =
+    typeof sub.reminderDaysBefore === 'number' && Number.isFinite(sub.reminderDaysBefore)
+      ? sub.reminderDaysBefore
+      : 3;
+  return Math.max(1, Math.min(30, Math.round(raw)));
+}
+
+/**
+ * Pro: every charge in the next 12 months as one calendar file. Each event
+ * has two reminders: the plan's own lead time (N days before, at the time
+ * the calendar app uses for all-day alerts) and 9:00 on the day itself.
+ * Event ids are stable per plan and day, so importing again updates events
+ * instead of doubling them in most calendar apps.
+ */
+export function buildYearIcs(
+  subscriptions: Subscription[],
+  homeCurrency: CurrencyCode,
+  today: string
+): { content: string; count: number } {
+  const end = addDaysToDateString(today, 365);
+  const start = parseLocalDate(today);
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Subtrak//Renewals//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'X-WR-CALNAME:Subtrak renewals',
+  ];
+  const dtStamp = new Date()
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}Z$/, 'Z');
+  let count = 0;
+  for (let i = 0; i <= 12; i += 1) {
+    const month = new Date(start.getFullYear(), start.getMonth() + i, 1);
+    const { events } = getMonthCharges(subscriptions, month.getFullYear(), month.getMonth(), homeCurrency);
+    for (const event of events) {
+      if (event.date < today || event.date >= end) continue;
+      const sub = event.subscription;
+      const amount = formatCurrency(event.homeAmount, homeCurrency);
+      const lead = leadDaysFor(sub);
+      const what = event.isTrialEnd ? `${sub.name} trial ends` : `${sub.name} renews`;
+      const description = [
+        event.isTrialEnd
+          ? `The free trial turns into a paid plan: ${amount}.`
+          : `${amount} is charged today.`,
+        sub.cancelUrl ? `Cancel or manage: ${sub.cancelUrl}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:subtrak-${sub.id}-${toIcsDate(event.date)}@subtrak.app`,
+        `DTSTAMP:${dtStamp}`,
+        `DTSTART;VALUE=DATE:${toIcsDate(event.date)}`,
+        `DTEND;VALUE=DATE:${toIcsDate(addDaysToDateString(event.date, 1))}`,
+        `SUMMARY:${escapeIcsText(`${what} (${amount})`)}`,
+        `DESCRIPTION:${escapeIcsText(description)}`,
+        'TRANSP:TRANSPARENT',
+        'BEGIN:VALARM',
+        'ACTION:DISPLAY',
+        `DESCRIPTION:${escapeIcsText(`${what} in ${lead} ${lead === 1 ? 'day' : 'days'} (${amount})`)}`,
+        `TRIGGER:-P${lead}D`,
+        'END:VALARM',
+        'BEGIN:VALARM',
+        'ACTION:DISPLAY',
+        `DESCRIPTION:${escapeIcsText(`${what} today (${amount})`)}`,
+        'TRIGGER:PT9H',
+        'END:VALARM',
+        'END:VEVENT'
+      );
+      count += 1;
+    }
   }
-
-  return { ok: false, filename };
+  lines.push('END:VCALENDAR', '');
+  return { content: lines.join('\r\n'), count };
 }

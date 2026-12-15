@@ -2,7 +2,7 @@
 import {
   canAddActiveSubscription,
   FREE_ACTIVE_LIMIT,
-  isPro,
+  hasPlus,
 } from '../entitlements';
 import {
   addCycle,
@@ -197,12 +197,12 @@ describe('dashboard totals, worth-it score, and entitlements', () => {
     const free = { plan: 'free' as const, expiresAt: null };
     const keyless = { plan: 'pro' as const, expiresAt: null };
 
-    expect(isPro(free)).toBe(false);
-    expect(isPro(keyless)).toBe(false);
+    expect(hasPlus(free)).toBe(false);
+    expect(hasPlus(keyless)).toBe(false);
     expect(canAddActiveSubscription(FREE_ACTIVE_LIMIT - 1, free)).toBe(true);
     expect(canAddActiveSubscription(FREE_ACTIVE_LIMIT, free)).toBe(false);
     expect(canAddActiveSubscription(FREE_ACTIVE_LIMIT, keyless)).toBe(false);
-    // Unlimited Pro with a real signed key is covered in entitlements.test.ts.
+    // Plus and Pro with real signed keys are covered in entitlements.test.ts.
   });
 });
 

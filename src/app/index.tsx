@@ -20,6 +20,7 @@ import {
   TrialVisual,
   WorthVisual,
 } from '../components/landing/LandingVisuals';
+import { PlansSection } from '../components/landing/PlansSection';
 import { PeekingTrak } from '../components/PeekingTrak';
 import { QRCodeBox } from '../components/QRCodeBox';
 import { ServiceBadge } from '../components/ServiceBadge';
@@ -34,7 +35,7 @@ import { QUICK_CURRENCIES } from '../data/currencies';
 import { SERVICE_TEMPLATES } from '../data/templates';
 import { PAYMENT_CONFIG } from '../config/payments';
 import { FREE_ACTIVE_LIMIT } from '../lib/entitlements';
-import { getPriceInWords } from '../lib/payments';
+import { isAnyPlanOnSale } from '../lib/payments';
 import { tapFeedback } from '../lib/haptics';
 import {
   calculateDashboardTotals,
@@ -131,8 +132,8 @@ const PRIVACY: { icon: AppIconName; title: string; body: string }[] = [
 
 const POKE_MS = 3200;
 
-/** Null while Pro is not on sale; then e.g. "$4.99, paid once". */
-const PRO_PRICE = getPriceInWords(PAYMENT_CONFIG);
+/** Plus and Pro appear on the page only once they can be bought. */
+const PLANS_ON_SALE = isAnyPlanOnSale(PAYMENT_CONFIG);
 
 const emptySubscribe = () => () => {};
 
@@ -327,7 +328,6 @@ export default function LandingPage() {
         subscriptions={previewSubs}
         totals={previewTotals}
         homeCurrency={currency}
-        userIsPro={false}
         periodView={periodView}
         onChangePeriod={setPeriodView}
         isPreview
@@ -586,6 +586,8 @@ export default function LandingPage() {
           </View>
         </View>
 
+        {PLANS_ON_SALE ? <PlansSection isWide={isWide} today={today} /> : null}
+
         {/* Closing */}
         <View style={[styles.closing, isWide && styles.closingWide]}>
           <View style={styles.closingCopy}>
@@ -597,12 +599,13 @@ export default function LandingPage() {
                 { color: colors.text },
               ]}
             >
-              Free for up to {FREE_ACTIVE_LIMIT} subscriptions.
+              {PLANS_ON_SALE
+                ? 'Start with the free plan.'
+                : `Free for up to ${FREE_ACTIVE_LIMIT} subscriptions.`}
             </Text>
             <Text style={[styles.closingBody, { color: colors.textSecondary }]}>
               Open it in your browser and add your first one. It takes about a
               minute.
-              {PRO_PRICE ? ` Need more? Pro is ${PRO_PRICE}.` : ''}
             </Text>
             <View style={[styles.ctaRow, styles.ctaLeft, !isWide && styles.ctaColumn]}>
               <Button

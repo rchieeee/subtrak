@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CurrencyPickerSheet } from '../../../components/CurrencyPickerSheet';
-import { ProPreviewModal } from '../../../components/ProPreviewModal';
+import { PlansSheet } from '../../../components/PlansSheet';
 import { AlertDialog } from '../../../components/ui/AlertDialog';
 import { AppIcon } from '../../../components/ui/AppIcon';
 import { ListRow, ListSection } from '../../../components/ui/GroupedList';
@@ -23,9 +23,17 @@ import { usePwaInstall } from '../../../context/PwaInstallContext';
 import { useToast } from '../../../context/ToastContext';
 import { CURRENCIES } from '../../../data/currencies';
 import { PAYMENT_CONFIG } from '../../../config/payments';
-import { FREE_ACTIVE_LIMIT, isPro } from '../../../lib/entitlements';
-import { canEnterLicenseKey } from '../../../lib/payments';
-import { calculateDashboardTotals, formatCurrency } from '../../../lib/money';
+import { buildYearIcs } from '../../../lib/calendarAlert';
+import { FREE_ACTIVE_LIMIT, getPlanStatus } from '../../../lib/entitlements';
+import { buildSubscriptionsCsv } from '../../../lib/exportCsv';
+import { downloadTextFile } from '../../../lib/fileDownload';
+import { canEnterLicenseKey, PLAN_NAMES } from '../../../lib/payments';
+import {
+  calculateDashboardTotals,
+  formatCurrency,
+  formatFriendlyDate,
+  getTodayLocalDateString,
+} from '../../../lib/money';
 import { useSubscriptionStore } from '../../../store/useSubscriptionStore';
 import { useIsHydrated } from '../../../theme/motion';
 import {
@@ -35,7 +43,12 @@ import {
   TYPE_RULES,
   useTheme,
 } from '../../../theme/theme';
-import type { CurrencyCode, ThemePreference } from '../../../types/subscription';
+import type { CurrencyCode, PaidPlan, ThemePreference } from '../../../types/subscription';
+
+function daysLeftLabel(daysLeft: number): string {
+  if (daysLeft <= 0) return 'Last day';
+  return daysLeft === 1 ? '1 day left' : `${daysLeft} days left`;
+}
 
 export default function SettingsScreen() {
   const { colors, isDark } = useTheme();
@@ -66,8 +79,12 @@ export default function SettingsScreen() {
   const restoreSnapshot = useSubscriptionStore((s) => s.restoreSnapshot);
 
   const [newPm, setNewPm] = useState('');
-  const [proVisible, setProVisible] = useState(false);
-  const [proMode, setProMode] = useState<'buy' | 'key'>('buy');
+  const [plansVisible, setPlansVisible] = useState(false);
+  const [plansOpenedWith, setPlansOpenedWith] = useState<{
+    mode: 'plans' | 'key';
+    plan?: PaidPlan;
+    reason?: string;
+  }>({ mode: 'plans' });
   const [currencyVisible, setCurrencyVisible] = useState(false);
   const [resetDialogVisible, setResetDialogVisible] = useState(false);
 
@@ -76,7 +93,9 @@ export default function SettingsScreen() {
     [subscriptions, homeCurrency]
   );
 
-  const userIsPro = isPro(entitlement);
+  const today = getTodayLocalDateString();
+  const planStatus = getPlanStatus(entitlement, today);
+  const paidPlan = planStatus.plan === 'free' ? null : planStatus.plan;
   const keysAccepted = canEnterLicenseKey(PAYMENT_CONFIG);
   const canInstall =
     Platform.OS === 'web' && !isInstalled && installState !== 'native-app';
@@ -151,9 +170,60 @@ export default function SettingsScreen() {
     }
   };
 
-  const openPro = (mode: 'buy' | 'key') => {
-    setProMode(mode);
-    setProVisible(true);
+  const openPlans = (options: { mode?: 'plans' | 'key'; plan?: PaidPlan; reason?: string } = {}) => {
+    setPlansOpenedWith({ mode: options.mode ?? 'plans', plan: options.plan, reason: options.reason });
+    setPlansVisible(true);
+  };
+
+  // Plus: every subscription as a spreadsheet file.
+  const handleExportCsv = async () => {
+    if (!paidPlan) {
+      openPlans({ plan: 'plus', reason: 'Spreadsheet export comes with Plus and Pro.' });
+      return;
+    }
+    const csv = buildSubscriptionsCsv(subscriptions, homeCurrency, today);
+    if (Platform.OS === 'web') {
+      const filename = `subtrak-${today}.csv`;
+      // The byte-order mark makes Excel read ₱, € and ¥ correctly.
+      const saved = downloadTextFile(`\uFEFF${csv}`, filename, 'text/csv;charset=utf-8');
+      showToast(
+        saved
+          ? { message: 'Spreadsheet downloaded', detail: filename, tone: 'success' }
+          : { message: 'Couldn’t save the file', tone: 'warning' }
+      );
+      return;
+    }
+    try {
+      const result = await Share.share({ title: 'Subtrak spreadsheet', message: csv });
+      if (result.action === Share.sharedAction) {
+        showToast({ message: 'Spreadsheet shared', tone: 'success' });
+      }
+    } catch {
+      showToast({ message: 'Couldn’t open the share sheet', tone: 'warning' });
+    }
+  };
+
+  // Pro: a year of renewals as one calendar file (web only: it's a download).
+  const handleYearCalendar = () => {
+    if (paidPlan !== 'pro') {
+      openPlans({ plan: 'pro', reason: 'A year of renewals in your calendar comes with Pro.' });
+      return;
+    }
+    const { content, count } = buildYearIcs(subscriptions, homeCurrency, today);
+    if (count === 0) {
+      showToast({ message: 'Nothing renews in the next year', tone: 'info' });
+      return;
+    }
+    const saved = downloadTextFile(content, 'subtrak-renewals.ics', 'text/calendar;charset=utf-8');
+    showToast(
+      saved
+        ? {
+            message: `Downloaded ${count} ${count === 1 ? 'renewal' : 'renewals'}`,
+            detail: 'Open the file to add them to your calendar.',
+            tone: 'success',
+          }
+        : { message: 'Couldn’t save the file', tone: 'warning' }
+    );
   };
 
   const handleLoadDemo = () => {
@@ -251,23 +321,44 @@ export default function SettingsScreen() {
           )}
         </View>
 
-        {userIsPro ? (
+        {paidPlan && planStatus.validUntil ? (
           <ListSection
             header="Plan"
-            footer="Paste the same license key on your other devices to use Pro there too."
+            footer={`Your key works through ${formatFriendlyDate(planStatus.validUntil, { weekday: true }, today)}. Paste it on your other devices to use ${PLAN_NAMES[paidPlan]} there too.`}
           >
-            <ListRow icon="sparkles-outline" title="Subtrak Pro" value="On" />
+            <ListRow
+              icon="sparkles-outline"
+              title={`Subtrak ${PLAN_NAMES[paidPlan]}`}
+              value={daysLeftLabel(planStatus.daysLeft ?? 0)}
+              chevron
+              onPress={() => openPlans()}
+              accessibilityHint="Renew or switch plans"
+            />
+            <ListRow
+              icon="key-outline"
+              tone="neutral"
+              title="Enter a new key"
+              chevron
+              onPress={() => openPlans({ mode: 'key' })}
+            />
           </ListSection>
         ) : (
-          <ListSection header="Plan">
+          <ListSection
+            header="Plan"
+            footer={
+              planStatus.ended
+                ? `Your ${PLAN_NAMES[planStatus.ended.plan]} plan ended on ${formatFriendlyDate(planStatus.ended.on, {}, today)}. Every subscription you added is still here.`
+                : undefined
+            }
+          >
             <ListRow
               icon="sparkles-outline"
               title="Free plan"
               value={`${totals.activeCount} of ${FREE_ACTIVE_LIMIT}`}
               subtitle="Active subscriptions"
               chevron
-              onPress={() => openPro('buy')}
-              accessibilityLabel={`Free plan, ${totals.activeCount} of ${FREE_ACTIVE_LIMIT} active subscriptions. About Pro`}
+              onPress={() => openPlans()}
+              accessibilityLabel={`Free plan, ${totals.activeCount} of ${FREE_ACTIVE_LIMIT} active subscriptions. See Plus and Pro`}
             />
             {keysAccepted ? (
               <ListRow
@@ -275,7 +366,7 @@ export default function SettingsScreen() {
                 tone="neutral"
                 title="Enter license key"
                 chevron
-                onPress={() => openPro('key')}
+                onPress={() => openPlans({ mode: 'key' })}
               />
             ) : null}
           </ListSection>
@@ -391,6 +482,26 @@ export default function SettingsScreen() {
             onPress={() => void handleExport()}
           />
           <ListRow
+            icon="table-outline"
+            tone="neutral"
+            title="Export spreadsheet"
+            subtitle="A .csv file for Excel, Numbers or Google Sheets"
+            value={paidPlan ? undefined : 'Plus'}
+            onPress={() => void handleExportCsv()}
+          />
+          <ListRow
+            icon="calendar-clear-outline"
+            tone="neutral"
+            title="Add a year of renewals to Calendar"
+            subtitle={
+              Platform.OS === 'web'
+                ? 'One file, two reminders for each charge'
+                : 'Works in the web version of Subtrak'
+            }
+            value={paidPlan === 'pro' ? undefined : 'Pro'}
+            onPress={Platform.OS === 'web' ? handleYearCalendar : undefined}
+          />
+          <ListRow
             icon="flask-outline"
             tone="neutral"
             title="Load sample subscriptions"
@@ -417,10 +528,12 @@ export default function SettingsScreen() {
         </ListSection>
       </ScrollView>
 
-      <ProPreviewModal
-        visible={proVisible}
-        initialMode={proMode}
-        onClose={() => setProVisible(false)}
+      <PlansSheet
+        visible={plansVisible}
+        initialMode={plansOpenedWith.mode}
+        initialPlan={plansOpenedWith.plan}
+        reason={plansOpenedWith.reason}
+        onClose={() => setPlansVisible(false)}
       />
 
       <CurrencyPickerSheet

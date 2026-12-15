@@ -1,5 +1,5 @@
 ---
-version: 4.4
+version: 4.5
 name: Subtrak
 description: Apple-native design system. System font, iOS semantic colors, grouped inset lists, one green brand tint, honest copy, and Trak the cat.
 colors:
@@ -164,9 +164,14 @@ next, and flags free trials before they turn into bills."
    real UI built from real components (`components/landing/LandingVisuals`),
    alternating sides on wide screens. Sample dates come from the visitor's
    clock, never the build's. Every line must be true of the app today.
-4. "Private by design", then a closing line with the free limit, plus Pro's price
-   in words (`getPriceInWords` in `lib/payments.ts`) once Pro is on sale. Wide screens add a QR code
-   to open Subtrak on a phone.
+4. "Private by design".
+5. "Free, Plus and Pro" (`components/landing/PlansSection`), only once the plans
+   are on sale: three cards (name, price, one hairline, built features with
+   icons), no buttons and no "most popular" badge. The launch offer line sits under
+   the intro while it runs, with its real end date and DTI permit number.
+6. A closing line ("Free for up to 3 subscriptions." until the plans are on sale,
+   then "Start with the free plan.") and the one "Open Subtrak" action. Wide
+   screens add a QR code to open Subtrak on a phone.
 
 Nothing fades in on scroll; the hero's entrance is the page's one moment.
 
@@ -232,19 +237,40 @@ plain words: "ChatGPT Plus trial ends in 2 days, then bills $20.00."
   .json file on web and open the share sheet on phones; the toast only confirms a
   share that happened.
 - Calendar data comes from `getMonthCharges()` in `lib/calendarInsights.ts`.
-- Pro is sold by GCash QR, set in `config/payments.ts` (public values only).
-  `isProOnSale()` decides which `ProPreviewModal` shows:
-  - Not on sale: `PRO_FEATURES` labelled "Planned for Pro", and a Done button.
-  - On sale: one sentence on what Pro does and its price, then three numbered
-    steps: 1. the QR on a white card (the one fixed white in the app: QR codes
-    need a light ground to scan in dark mode), 2. "Send receipt on <channel>",
-    3. "Enter license key".
-  - Key entry is `LicenseKeyForm`: one multi-line field, "Turn on Pro", and a
-    plain error under the field. The check is offline (`lib/license.ts`).
-  Settings shows "Enter license key" while free, and "Subtrak Pro: On" with a
-  footer about using the same key on other devices once Pro is on. `isPro()`
-  re-checks the stored key, so revoking a serial in `revokedSerials` turns it off.
-  Never collect an email or say a spot is "reserved". When the free limit blocks
-  an add, show `LIMIT_REACHED_MESSAGE`, which says how to free a slot.
+- Plans: Free (3 active subscriptions, no account), Plus and Pro, paid a month at
+  a time by GCash QR. Prices and the launch offer live in `config/payments.ts`
+  (public values only); `lib/payments.ts` decides what is on sale and words the
+  price the App Store way: "₱29 for the first month, then ₱49 a month".
+  `PLAN_FEATURES` in `lib/entitlements.ts` lists only built features, and the
+  sheet and landing page sell exactly that list.
+- `PlansSheet` is the one place plans are sold:
+  - plans: Plus and Pro as radio rows in one inset group (name, price line,
+    one-line summary, a filled check for the pick), the launch offer line when it
+    runs, then "Continue with <plan>" and "I have a license key". Someone on a
+    plan sees its last day and "Pay for another month of <plan>" or "Switch to".
+    Not on sale: the rows without prices and a Done button.
+  - pay: three numbered steps: 1. "Pay ₱N with QR Ph" and the QR on a white card
+    (the one fixed white in the app: QR codes need a light ground to scan in dark
+    mode), 2. "Send receipt on <channel>", naming the plan, 3. "Enter license
+    key". The subtitle says what the money buys; the price shows once, in step 1.
+  - key: `LicenseKeyForm`, one multi-line field, "Use this key", a plain error
+    under the field (cut off, not valid, turned off, or ended on <date>).
+  Settings shows "Free plan N of 3" and "Enter license key" while free, with a
+  footer when a plan has ended; on a plan, "Subtrak <plan>" with "N days left"
+  and a footer naming the key's last day. Locked rows ("Export spreadsheet",
+  "Add a year of renewals to Calendar") show the plan they need as their value
+  and open the sheet with that plan picked. `getPlanStatus()` re-checks the
+  stored key every time (signature, revocation, last day), so an ended month
+  falls back to Free and keeps every subscription. Never collect an email or say a
+  spot is "reserved". When the free limit blocks an add, show
+  `LIMIT_REACHED_MESSAGE`, which says how to free a slot.
+- The launch offer is real or absent: fixed dates the same for everyone, a
+  day-level countdown ("Ends Tue, Dec 29"), never a timer that resets per visitor,
+  first purchase only. Show "Per DTI Fair Trade Permit No. …" with it when set.
+- Away mode (Pro, `app/away.tsx`, opened from the Calendar title row): two date
+  rows in an inset group, one total card ("Renews while you’re away"), then the
+  charges as Calendar-style rows that open the plan and its cancel steps. Trials
+  that turn paid are in `warning`. On Free the Calendar button opens the plans
+  sheet with Pro picked.
 - Currency conversion uses fixed rates from `data/currencies.ts`. Any screen that
   converts must not imply live rates.

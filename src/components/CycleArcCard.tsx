@@ -37,7 +37,6 @@ interface CycleArcCardProps {
   subscriptions: Subscription[];
   totals: DashboardTotals;
   homeCurrency: CurrencyCode;
-  userIsPro: boolean;
   periodView: 'monthly' | 'yearly';
   onChangePeriod: (mode: 'monthly' | 'yearly') => void;
   isPreview?: boolean;

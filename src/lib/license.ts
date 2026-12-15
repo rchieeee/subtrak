@@ -3,7 +3,7 @@ import nacl from 'tweetnacl';
 /**
  * Subtrak license keys, checked on the device with no server.
  *
- * A key is a tiny record (version, tier, issue day, serial) plus an Ed25519
+ * A key is a tiny record (version, tier, issue day, last day, serial) plus an Ed25519
  * signature over it. Only the seller's computer holds the secret half that
  * signs keys (see scripts/license.mjs); the app ships the public half, so it
  * can tell a real key from a made-up one but can never make one itself.
@@ -22,6 +22,8 @@ export interface LicensePayload {
   serial: string;
   /** The day the key was made, as YYYY-MM-DD. */
   issuedOn: string;
+  /** The last day the key works, as YYYY-MM-DD (inclusive). */
+  validUntil: string;
 }
 
 export type LicenseCheck =
@@ -30,14 +32,51 @@ export type LicenseCheck =
 
 export const LICENSE_PREFIX = 'SUBTRAK-';
 
-const VERSION = 1;
-const DOMAIN = 'SUBTRAK-LICENSE-1';
-const PAYLOAD_BYTES = 8;
+// Version 2 added the end date. Version 1 keys (test keys only) no longer pass.
+const VERSION = 2;
+const DOMAIN = 'SUBTRAK-LICENSE-2';
+const PAYLOAD_BYTES = 10;
 const SIGNATURE_BYTES = 64;
 const DAY_ZERO = Date.UTC(2026, 0, 1);
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TIER_CODES: Record<LicenseTier, number> = { plus: 1, pro: 2 };
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** Days since 2026-01-01 for a YYYY-MM-DD date, or null when it isn't a real date. */
+function dayNumber(dateStr: string): number | null {
+  const m = DATE_RE.exec(dateStr);
+  if (!m) return null;
+  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (new Date(ms).toISOString().slice(0, 10) !== dateStr) return null;
+  return Math.round((ms - DAY_ZERO) / DAY_MS);
+}
+
+function dateFromDay(day: number): string {
+  return new Date(DAY_ZERO + day * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Adds days to a YYYY-MM-DD date. */
+export function addDaysToDate(dateStr: string, days: number): string {
+  const day = dayNumber(dateStr);
+  if (day === null) throw new Error(`not a date: ${dateStr}`);
+  return dateFromDay(day + days);
+}
+
+/**
+ * Adds whole months to a YYYY-MM-DD date, keeping the day of the month and
+ * clamping at the month's end (Jan 31 + 1 month = Feb 28 or 29).
+ */
+export function addMonthsToDate(dateStr: string, months: number): string {
+  const m = DATE_RE.exec(dateStr);
+  if (!m || dayNumber(dateStr) === null) throw new Error(`not a date: ${dateStr}`);
+  const year = Number(m[1]);
+  const monthIndex = Number(m[2]) - 1 + months;
+  const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  const ms = Date.UTC(year, monthIndex, Math.min(Number(m[3]), lastDay));
+  return new Date(ms).toISOString().slice(0, 10);
+}
 
 function base32Encode(bytes: Uint8Array): string {
   let out = '';
@@ -114,17 +153,21 @@ export function normalizeLicenseKey(input: string): string {
 /** Makes a signed key. Runs only on the seller's computer (scripts/license.mjs). */
 export function makeLicenseKey(
   secretKey: Uint8Array,
-  payload: { tier: LicenseTier; serial: Uint8Array; issuedAt: Date }
+  payload: { tier: LicenseTier; serial: Uint8Array; issuedOn: string; validUntil: string }
 ): string {
   if (payload.serial.length !== 4) throw new Error('serial must be 4 bytes');
-  const day = Math.floor((payload.issuedAt.getTime() - DAY_ZERO) / DAY_MS);
-  if (day < 0 || day > 0xffff) throw new Error('issue date out of range');
+  const issued = dayNumber(payload.issuedOn);
+  const until = dayNumber(payload.validUntil);
+  if (issued === null || issued < 0 || issued > 0xffff) throw new Error('issue date out of range');
+  if (until === null || until < issued || until > 0xffff) throw new Error('end date out of range');
   const bytes = new Uint8Array(PAYLOAD_BYTES);
   bytes[0] = VERSION;
   bytes[1] = TIER_CODES[payload.tier];
-  bytes[2] = day >> 8;
-  bytes[3] = day & 255;
-  bytes.set(payload.serial, 4);
+  bytes[2] = issued >> 8;
+  bytes[3] = issued & 255;
+  bytes[4] = until >> 8;
+  bytes[5] = until & 255;
+  bytes.set(payload.serial, 6);
   const signature = nacl.sign.detached(signedMessage(bytes), secretKey);
   const all = new Uint8Array(PAYLOAD_BYTES + SIGNATURE_BYTES);
   all.set(bytes);
@@ -135,6 +178,7 @@ export function makeLicenseKey(
 /**
  * Checks a key against the public key the app ships with. No network.
  * `publicKey` is base64, as `scripts/license.mjs init` prints it.
+ * Whether the key has ended is for the caller to decide with today's date.
  */
 export function checkLicenseKey(
   rawKey: string,
@@ -154,11 +198,15 @@ export function checkLicenseKey(
   }
   const tier = (Object.keys(TIER_CODES) as LicenseTier[]).find((t) => TIER_CODES[t] === payload[1]);
   if (!tier) return { ok: false, reason: 'invalid' };
-  const serial = toHex(payload.slice(4, 8));
+  const serial = toHex(payload.slice(6, 10));
   if (revokedSerials.map((s) => s.toUpperCase()).includes(serial)) {
     return { ok: false, reason: 'revoked' };
   }
-  const day = (payload[2] << 8) | payload[3];
-  const issuedOn = new Date(DAY_ZERO + day * DAY_MS).toISOString().slice(0, 10);
-  return { ok: true, tier, serial, issuedOn };
+  return {
+    ok: true,
+    tier,
+    serial,
+    issuedOn: dateFromDay((payload[2] << 8) | payload[3]),
+    validUntil: dateFromDay((payload[4] << 8) | payload[5]),
+  };
 }

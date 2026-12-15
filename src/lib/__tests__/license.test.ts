@@ -1,26 +1,32 @@
 /// <reference types="jest" />
 import nacl from 'tweetnacl';
-import { checkLicenseKey, makeLicenseKey, normalizeLicenseKey } from '../license';
-import { getPriceInWords, isProOnSale } from '../payments';
-import type { PaymentConfig } from '../../config/payments';
+import {
+  addDaysToDate,
+  addMonthsToDate,
+  checkLicenseKey,
+  makeLicenseKey,
+  normalizeLicenseKey,
+} from '../license';
 
 const pair = nacl.sign.keyPair.fromSeed(new Uint8Array(32).fill(7));
 const PUBLIC = Buffer.from(pair.publicKey).toString('base64');
 const SERIAL = Uint8Array.from([0x1a, 0x2b, 0x3c, 0x4d]);
 const KEY = makeLicenseKey(pair.secretKey, {
-  tier: 'pro',
+  tier: 'plus',
   serial: SERIAL,
-  issuedAt: new Date('2026-12-15T10:00:00Z'),
+  issuedOn: '2026-12-15',
+  validUntil: '2027-01-14',
 });
 
 describe('license keys', () => {
-  it('accepts a key signed by the seller and reads what it grants', () => {
+  it('accepts a key signed by the seller and reads its plan and last day', () => {
     expect(KEY.startsWith('SUBTRAK-')).toBe(true);
     expect(checkLicenseKey(KEY, PUBLIC)).toEqual({
       ok: true,
-      tier: 'pro',
+      tier: 'plus',
       serial: '1A2B3C4D',
       issuedOn: '2026-12-15',
+      validUntil: '2027-01-14',
     });
   });
 
@@ -30,10 +36,12 @@ describe('license keys', () => {
     expect(checkLicenseKey(messy, PUBLIC).ok).toBe(true);
   });
 
-  it('rejects a key with one character changed', () => {
-    const last = KEY[KEY.length - 2] === 'A' ? 'B' : 'A';
-    const tampered = KEY.slice(0, -2) + last + KEY.slice(-1);
-    expect(checkLicenseKey(tampered, PUBLIC)).toEqual({ ok: false, reason: 'invalid' });
+  it('rejects a key with one character changed, so the end date cannot be edited', () => {
+    for (const at of [12, 20, KEY.length - 2]) {
+      const swap = KEY[at] === 'A' ? 'B' : 'A';
+      const tampered = KEY.slice(0, at) + swap + KEY.slice(at + 1);
+      expect(checkLicenseKey(tampered, PUBLIC).ok).toBe(false);
+    }
   });
 
   it('rejects a key signed by anyone else', () => {
@@ -41,7 +49,8 @@ describe('license keys', () => {
     const forged = makeLicenseKey(other.secretKey, {
       tier: 'pro',
       serial: SERIAL,
-      issuedAt: new Date('2026-12-15T00:00:00Z'),
+      issuedOn: '2026-12-15',
+      validUntil: '2036-12-15',
     });
     expect(checkLicenseKey(forged, PUBLIC)).toEqual({ ok: false, reason: 'invalid' });
   });
@@ -58,27 +67,31 @@ describe('license keys', () => {
   it('rejects everything when the app has no public key', () => {
     expect(checkLicenseKey(KEY, '').ok).toBe(false);
   });
+
+  it('refuses to make a key that ends before it starts', () => {
+    expect(() =>
+      makeLicenseKey(pair.secretKey, {
+        tier: 'plus',
+        serial: SERIAL,
+        issuedOn: '2026-12-15',
+        validUntil: '2026-12-14',
+      })
+    ).toThrow();
+  });
 });
 
-describe('payment config', () => {
-  const CONFIG: PaymentConfig = {
-    payeeName: 'AR***E B.',
-    priceLabel: '₱249',
-    receiptUrl: 'https://m.me/example',
-    receiptChannel: 'Messenger',
-    licensePublicKey: PUBLIC,
-    revokedSerials: [],
-  };
-
-  it('is on sale only with a price, a receipt channel and a public key', () => {
-    expect(isProOnSale(CONFIG)).toBe(true);
-    expect(isProOnSale({ ...CONFIG, priceLabel: '' })).toBe(false);
-    expect(isProOnSale({ ...CONFIG, receiptUrl: ' ' })).toBe(false);
-    expect(isProOnSale({ ...CONFIG, licensePublicKey: '' })).toBe(false);
+describe('key dates', () => {
+  it('adds months the way a calendar does, clamping at the month end', () => {
+    expect(addMonthsToDate('2026-12-15', 1)).toBe('2027-01-15');
+    expect(addMonthsToDate('2027-01-31', 1)).toBe('2027-02-28');
+    expect(addMonthsToDate('2028-01-31', 1)).toBe('2028-02-29');
+    expect(addMonthsToDate('2026-11-30', 3)).toBe('2027-02-28');
   });
 
-  it('names the price only while Pro is on sale', () => {
-    expect(getPriceInWords(CONFIG)).toBe('₱249, paid once');
-    expect(getPriceInWords({ ...CONFIG, receiptUrl: '' })).toBeNull();
+  it('makes one month run from Dec 15 through Jan 14, so renewals never drift', () => {
+    const until = addDaysToDate(addMonthsToDate('2026-12-15', 1), -1);
+    expect(until).toBe('2027-01-14');
+    const renewalStart = addDaysToDate(until, 1);
+    expect(addDaysToDate(addMonthsToDate(renewalStart, 1), -1)).toBe('2027-02-14');
   });
 });

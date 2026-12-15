@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandLogo } from '../../../components/BrandLogo';
-import { ProPreviewModal } from '../../../components/ProPreviewModal';
+import { PlansSheet } from '../../../components/PlansSheet';
 import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
 import { Button } from '../../../components/ui/Button';
 import { FrostedSurface } from '../../../components/ui/FrostedSurface';
@@ -635,7 +635,7 @@ export default function AppTabsLayout() {
         </FrostedSurface>
       ) : null}
 
-      <ProPreviewModal
+      <PlansSheet
         visible={proModalVisible}
         reason={LIMIT_REACHED_MESSAGE}
         onClose={() => setProModalVisible(false)}

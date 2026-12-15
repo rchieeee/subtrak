@@ -11,15 +11,18 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PlansSheet } from '../../../components/PlansSheet';
 import { ServiceBadge } from '../../../components/ServiceBadge';
 import { SubtrakMascot } from '../../../components/SubtrakMascot';
 import { AppIcon } from '../../../components/ui/AppIcon';
+import { Button } from '../../../components/ui/Button';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { HairlineDivider } from '../../../components/ui/Surface';
 import { SymbolSwap } from '../../../components/ui/SymbolSwap';
 import { useToast } from '../../../context/ToastContext';
 import { downloadRenewalReminder } from '../../../lib/calendarAlert';
 import { getMonthCharges, type CalendarBillEvent } from '../../../lib/calendarInsights';
+import { hasPro } from '../../../lib/entitlements';
 import {
   formatCurrency,
   formatCycleLabel,
@@ -64,8 +67,16 @@ export default function CalendarScreen() {
 
   const subscriptions = useSubscriptionStore((s) => s.subscriptions);
   const homeCurrency = useSubscriptionStore((s) => s.homeCurrency);
+  const entitlement = useSubscriptionStore((s) => s.entitlement);
+  const [plansVisible, setPlansVisible] = useState(false);
 
   const todayStr = getTodayLocalDateString();
+
+  // Away mode is Pro: on Free the button explains the plan instead.
+  const openAway = () => {
+    if (hasPro(entitlement, todayStr)) router.push('/app/away');
+    else setPlansVisible(true);
+  };
   const now = new Date();
   const [viewYear, setViewYear] = useState(now.getFullYear());
   const [viewMonth, setViewMonth] = useState(now.getMonth());
@@ -445,12 +456,22 @@ export default function CalendarScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <Text
-          accessibilityRole="header"
-          style={[TYPE_RULES.h1, styles.title, { color: colors.text }]}
-        >
-          Calendar
-        </Text>
+        <View style={styles.titleRow}>
+          <Text
+            accessibilityRole="header"
+            style={[TYPE_RULES.h1, { color: colors.text }]}
+          >
+            Calendar
+          </Text>
+          <Button
+            label="Away mode"
+            leftIcon="airplane-outline"
+            variant="secondary"
+            size="sm"
+            onPress={openAway}
+            accessibilityLabel="Away mode: see what renews while you’re away"
+          />
+        </View>
 
         {isSplit ? (
           <View style={styles.split}>
@@ -464,6 +485,13 @@ export default function CalendarScreen() {
           </>
         )}
       </ScrollView>
+
+      <PlansSheet
+        visible={plansVisible}
+        initialPlan="pro"
+        reason="Away mode comes with Pro. Pick your travel dates and see everything that renews while you’re gone."
+        onClose={() => setPlansVisible(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -478,7 +506,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     gap: 20,
   },
-  title: {
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
     paddingHorizontal: 4,
     marginBottom: -6,
   },

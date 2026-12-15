@@ -90,22 +90,29 @@ export interface CategoryMeta {
   color: string;
 }
 
-export type EntitlementPlan = 'free' | 'pro';
+export type EntitlementPlan = 'free' | 'plus' | 'pro';
 
-export interface ProLicense {
+/** The plans people pay for, a month at a time. */
+export type PaidPlan = Exclude<EntitlementPlan, 'free'>;
+
+export interface PlanLicense {
   /** The license key, normalized (see lib/license.ts). Re-checked on every read. */
   key: string;
   /** The key's serial, e.g. "1A2B3C4D". */
   serial: string;
-  tier: 'plus' | 'pro';
+  tier: PaidPlan;
+  /** Last day the key works, YYYY-MM-DD (inclusive). */
+  validUntil: string;
   activatedAt: string;
 }
 
 export interface Entitlement {
+  /** What the last key granted. The key itself is the truth: see getPlanStatus. */
   plan: EntitlementPlan;
+  /** Mirrors license.validUntil; null on the free plan. */
   expiresAt: string | null;
-  /** Present when Pro came from a license key. */
-  license?: ProLicense;
+  /** The most recent key pasted on this device, kept after it ends. */
+  license?: PlanLicense;
 }
 
 export interface WaitlistEntry {
