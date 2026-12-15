@@ -48,6 +48,7 @@ describe('plan status', () => {
       plan: 'plus',
       validUntil: '2027-01-14',
       daysLeft: 30,
+      source: 'key',
     });
     expect(getPlanStatus(plus, '2027-01-14', CONFIG)).toMatchObject({ plan: 'plus', daysLeft: 0 });
     expect(getPlanStatus(entitlementFor('pro', '2027-01-14'), '2026-12-20', CONFIG).plan).toBe('pro');
@@ -95,5 +96,50 @@ describe('limit message and plan features', () => {
     const paid = [...PLAN_FEATURES.plus, ...PLAN_FEATURES.pro].map((f) => f.title).join(' ');
     // Cancel steps, worth-it scores, price history and backups ship in Free.
     expect(paid).not.toMatch(/cancel steps|worth.it|price history|backup|sync|shared/i);
+  });
+});
+
+describe('plan from the account', () => {
+  const grant = (plan: 'plus' | 'pro', validUntil: string) => ({
+    grant: { plan, validUntil },
+    ended: null,
+    paidBefore: true,
+  });
+
+  it('counts the account plan only while accounts are on', () => {
+    const entitlement: Entitlement = { ...FREE, server: grant('plus', '2027-01-14') };
+    expect(getPlanStatus(entitlement, '2026-12-20', CONFIG, true)).toMatchObject({
+      plan: 'plus',
+      validUntil: '2027-01-14',
+      source: 'account',
+    });
+    expect(getPlanStatus(entitlement, '2026-12-20', CONFIG, false).plan).toBe('free');
+  });
+
+  it('takes the better of the key and the account', () => {
+    const plusKey = entitlementFor('plus', '2027-02-01');
+    const withProAccount: Entitlement = { ...plusKey, server: grant('pro', '2027-01-14') };
+    expect(getPlanStatus(withProAccount, '2026-12-20', CONFIG, true)).toMatchObject({ plan: 'pro', source: 'account' });
+    const withPlusAccount: Entitlement = { ...plusKey, server: grant('plus', '2027-01-14') };
+    expect(getPlanStatus(withPlusAccount, '2026-12-20', CONFIG, true)).toMatchObject({
+      plan: 'plus',
+      validUntil: '2027-02-01',
+      source: 'key',
+    });
+  });
+
+  it('says when the account plan ended', () => {
+    const entitlement: Entitlement = { ...FREE, server: grant('pro', '2027-01-14') };
+    expect(getPlanStatus(entitlement, '2027-01-15', CONFIG, true)).toEqual({
+      plan: 'free',
+      ended: { plan: 'pro', on: '2027-01-14' },
+    });
+  });
+
+  it('ends the launch offer after a payment through the account', () => {
+    const entitlement: Entitlement = { ...FREE, server: { grant: null, ended: null, paidBefore: true } };
+    expect(isFirstPurchase(entitlement, true)).toBe(false);
+    expect(isFirstPurchase(entitlement, false)).toBe(true);
+    expect(isFirstPurchase(FREE, true)).toBe(true);
   });
 });

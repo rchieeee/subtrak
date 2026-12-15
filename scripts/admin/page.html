@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>Subtrak admin</title>
+  <link rel="stylesheet" href="/page.css">
+  <script type="module" src="/page.js"></script>
+</head>
+<body>
+  <a class="skip" href="#payments">Skip to payments</a>
+  <header class="top">
+    <div class="wrap">
+      <h1>Subtrak admin</h1>
+      <p class="sub" id="today-line">On this computer only.</p>
+      <nav class="tabs" aria-label="Sections">
+        <a href="#payments">Payments</a>
+        <a href="#make">Make a key</a>
+        <a href="#keys">Keys</a>
+        <a href="#prices">Prices and offer</a>
+        <a href="#practice">Practice server</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="alerts" aria-live="polite"></div>
+
+    <section id="payments" aria-labelledby="payments-h">
+      <h2 id="payments-h">Payments to check</h2>
+      <p class="hint">From buyers signed in to the practice server. Find the reference number and amount in your GCash history before you approve.</p>
+      <div class="card" id="pending-list"></div>
+      <details class="past">
+        <summary>Checked payments</summary>
+        <div class="card" id="past-list"></div>
+      </details>
+    </section>
+
+    <section id="make" aria-labelledby="make-h">
+      <h2 id="make-h">Make a key</h2>
+      <p class="hint">For buyers who sent their receipt by message. Each key lasts whole months and works through its last day.</p>
+      <form class="card form" id="key-form" novalidate>
+        <div class="row">
+          <span class="label" id="kind-label">Kind</span>
+          <div class="segmented" role="radiogroup" aria-labelledby="kind-label">
+            <label><input type="radio" name="kind" value="new" checked><span>New buyer</span></label>
+            <label><input type="radio" name="kind" value="renew"><span>Renewal</span></label>
+          </div>
+        </div>
+        <div class="row stack">
+          <label class="label" for="order-text">Their message</label>
+          <textarea id="order-text" rows="3" placeholder="Paste the buyer’s message. Its order code (like PLUS-29-K7Q2) fills in the plan, and a renewal’s key serial fills in the rest."></textarea>
+          <p class="note" id="order-note" aria-live="polite"></p>
+        </div>
+        <div class="row stack" data-kind="renew" hidden>
+          <label class="label" for="old-key">Their current key or its serial</label>
+          <textarea id="old-key" rows="2" placeholder="SUBTRAK-… or 1A2B3C4D"></textarea>
+          <p class="note" id="old-key-note" aria-live="polite"></p>
+        </div>
+        <div class="row">
+          <span class="label" id="plan-label">Plan</span>
+          <div class="segmented" role="radiogroup" aria-labelledby="plan-label">
+            <label data-kind="renew" hidden><input type="radio" name="plan" value=""><span>Same</span></label>
+            <label><input type="radio" name="plan" value="plus" checked><span>Plus</span></label>
+            <label><input type="radio" name="plan" value="pro"><span>Pro</span></label>
+          </div>
+        </div>
+        <div class="row">
+          <label class="label" for="months">Months</label>
+          <select id="months"></select>
+        </div>
+        <div class="row" data-kind="new">
+          <label class="label" for="from">Starts</label>
+          <input type="date" id="from">
+        </div>
+        <div class="row">
+          <label class="label" for="note">Note</label>
+          <input type="text" id="note" maxlength="120" placeholder="Name and GCash reference" autocomplete="off">
+        </div>
+        <div class="actions">
+          <button type="submit" class="btn primary" id="make-btn">Make key</button>
+        </div>
+        <p class="error" id="key-error" role="alert"></p>
+      </form>
+      <div class="card result" id="key-result" hidden>
+        <p class="result-title" id="key-summary"></p>
+        <p class="key" id="key-text"></p>
+        <div class="actions">
+          <button type="button" class="btn" id="copy-key">Copy key</button>
+          <button type="button" class="btn primary" id="copy-reply">Copy reply</button>
+        </div>
+        <p class="label small">Reply to send</p>
+        <p class="reply" id="reply-text"></p>
+      </div>
+    </section>
+
+    <section id="keys" aria-labelledby="keys-h">
+      <h2 id="keys-h">Keys you’ve made</h2>
+      <p class="hint" id="sales-hint"></p>
+      <input type="search" id="sales-search" placeholder="Search by note or serial" aria-label="Search keys">
+      <div class="card" id="sales-list"></div>
+    </section>
+
+    <section id="prices" aria-labelledby="prices-h">
+      <h2 id="prices-h">Prices and offer</h2>
+      <p class="hint" id="config-hint"></p>
+      <form class="card form" id="config-form" novalidate>
+        <p class="group">Monthly prices</p>
+        <div class="row">
+          <label class="label" for="plusPrice">Plus</label>
+          <span class="peso"><span aria-hidden="true">₱</span><input type="number" id="plusPrice" min="0" max="100000" step="1" inputmode="numeric"></span>
+        </div>
+        <p class="error" data-for="plusPrice"></p>
+        <div class="row">
+          <label class="label" for="proPrice">Pro</label>
+          <span class="peso"><span aria-hidden="true">₱</span><input type="number" id="proPrice" min="0" max="100000" step="1" inputmode="numeric"></span>
+        </div>
+        <p class="error" data-for="proPrice"></p>
+
+        <p class="group">Launch offer</p>
+        <div class="row">
+          <label class="label" for="percentOff">Off the first month</label>
+          <span class="peso"><input type="number" id="percentOff" min="1" max="90" step="1" inputmode="numeric"><span aria-hidden="true">%</span></span>
+        </div>
+        <p class="error" data-for="percentOff"></p>
+        <div class="row">
+          <label class="label" for="startsOn">Starts</label>
+          <input type="date" id="startsOn">
+        </div>
+        <p class="error" data-for="startsOn"></p>
+        <div class="row">
+          <label class="label" for="endsOn">Ends</label>
+          <input type="date" id="endsOn">
+        </div>
+        <p class="error" data-for="endsOn"></p>
+        <div class="row">
+          <label class="label" for="permitNumber">DTI permit no.</label>
+          <input type="text" id="permitNumber" maxlength="60" autocomplete="off" placeholder="Shown with the offer">
+        </div>
+        <p class="error" data-for="permitNumber"></p>
+        <p class="note pad" id="offer-note">The end date fills in 14 days after the start: 15 days in all. Leave both dates empty to turn the offer off.</p>
+
+        <p class="group">Receipts</p>
+        <div class="row">
+          <label class="label" for="receiptUrl">Receipt link</label>
+          <input type="url" id="receiptUrl" maxlength="300" autocomplete="off" placeholder="https://m.me/yourpage">
+        </div>
+        <p class="error" data-for="receiptUrl"></p>
+        <div class="row">
+          <label class="label" for="receiptChannel">Button name</label>
+          <input type="text" id="receiptChannel" maxlength="24" autocomplete="off" placeholder="Messenger">
+        </div>
+        <p class="error" data-for="receiptChannel"></p>
+        <div class="row">
+          <label class="label" for="payeeName">Payee name</label>
+          <input type="text" id="payeeName" maxlength="40" autocomplete="off" placeholder="As GCash shows it">
+        </div>
+        <p class="error" data-for="payeeName"></p>
+
+        <div class="actions">
+          <button type="submit" class="btn primary" id="save-btn">Save</button>
+          <span class="saved" id="saved-line" aria-live="polite"></span>
+        </div>
+      </form>
+
+      <h3>What buyers see</h3>
+      <div class="card preview" id="preview"></div>
+      <ul class="checklist card" id="checklist"></ul>
+    </section>
+
+    <section id="practice" aria-labelledby="practice-h">
+      <h2 id="practice-h">Practice server</h2>
+      <p class="hint">Stands in for real accounts until Supabase is set up. Only the app running on this computer in development uses it. Real sign-ins will get their code by email.</p>
+      <h3>Sign-in codes</h3>
+      <div class="card" id="codes-list"></div>
+      <h3>Accounts</h3>
+      <div class="card" id="accounts-list"></div>
+      <p class="hint">You see each account’s plan and when its list was saved, never what is in the list.</p>
+      <div class="actions">
+        <button type="button" class="btn danger" id="reset-btn">Clear practice data</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="confirm">
+    <form method="dialog">
+      <p class="dialog-title" id="confirm-title"></p>
+      <p class="dialog-body" id="confirm-body"></p>
+      <div class="dialog-actions">
+        <button value="cancel" class="btn">Cancel</button>
+        <button value="ok" class="btn danger" id="confirm-ok">OK</button>
+      </div>
+    </form>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

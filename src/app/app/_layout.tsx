@@ -1,9 +1,12 @@
 import { Stack } from 'expo-router';
 import React from 'react';
+import { useAccountSync } from '../../lib/accountSync';
 import { useTheme } from '../../theme/theme';
 
 export default function AppSectionLayout() {
   const { colors } = useTheme();
+  // Keeps a signed-in account in step; does nothing when accounts are off.
+  useAccountSync();
 
   return (
     <Stack
@@ -21,6 +24,7 @@ export default function AppSectionLayout() {
       />
       <Stack.Screen name="detail" />
       <Stack.Screen name="away" />
+      <Stack.Screen name="account" />
     </Stack>
   );
 }

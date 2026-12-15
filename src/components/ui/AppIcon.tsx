@@ -40,11 +40,13 @@ export type AppIconName =
   | 'key-outline'
   | 'layers'
   | 'layers-outline'
+  | 'mail-outline'
   | 'moon-outline'
   | 'musical-notes-outline'
   | 'notifications-outline'
   | 'open-outline'
   | 'people-outline'
+  | 'person-circle-outline'
   | 'pie-chart'
   | 'pie-chart-outline'
   | 'qr-code-outline'
@@ -407,6 +409,21 @@ export function AppIcon({
             d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"
             {...strokeProps}
           />
+        );
+      case 'person-circle-outline':
+        return (
+          <>
+            <Circle cx="12" cy="12" r="9" {...strokeProps} />
+            <Circle cx="12" cy="10" r="3" {...strokeProps} />
+            <Path d="M6.2 18.6a6.6 6.6 0 0 1 11.6 0" {...strokeProps} />
+          </>
+        );
+      case 'mail-outline':
+        return (
+          <>
+            <Rect x="3" y="5.25" width="18" height="13.5" rx="2.25" {...strokeProps} />
+            <Polyline points="3.75 6.75 12 12.75 20.25 6.75" {...strokeProps} />
+          </>
         );
       case 'people-outline':
         return (

@@ -1,5 +1,5 @@
 ---
-version: 4.5
+version: 4.6
 name: Subtrak
 description: Apple-native design system. System font, iOS semantic colors, grouped inset lists, one green brand tint, honest copy, and Trak the cat.
 colors:
@@ -249,10 +249,20 @@ plain words: "ChatGPT Plus trial ends in 2 days, then bills $20.00."
     runs, then "Continue with <plan>" and "I have a license key". Someone on a
     plan sees its last day and "Pay for another month of <plan>" or "Switch to".
     Not on sale: the rows without prices and a Done button.
-  - pay: three numbered steps: 1. "Pay ₱N with QR Ph" and the QR on a white card
+  - pay: numbered steps. 1. "Pay ₱N with QR Ph" and the QR on a white card
     (the one fixed white in the app: QR codes need a light ground to scan in dark
-    mode), 2. "Send receipt on <channel>", naming the plan, 3. "Enter license
-    key". The subtitle says what the money buys; the price shows once, in step 1.
+    mode). Then one of three, depending on the buyer:
+    - signed in (accounts on): 2. "Enter the reference number", one field and
+      "Send for checking". After sending, the sheet shows "Payment sent" and one
+      inset card with the amount, plan and reference; the plan turns on by
+      itself when the owner approves it, with a "Subtrak <plan> is on" toast.
+    - signed out, receipt link set: 2. "Send your receipt" with a ready-made
+      message in an inset box (amount, plan, order code like PLUS-29-K7Q2 from
+      `lib/orderCode.ts`, and "Current key: <serial>" when renewing), "Copy
+      message" (Share on phones) and "Open <channel>"; 3. "Enter license key".
+    - signed out, no receipt link (accounts on): 2. "Sign in to send your
+      payment".
+    The subtitle says what the money buys; the price shows once, in step 1.
   - key: `LicenseKeyForm`, one multi-line field, "Use this key", a plain error
     under the field (cut off, not valid, turned off, or ended on <date>).
   Settings shows "Free plan N of 3" and "Enter license key" while free, with a
@@ -261,8 +271,8 @@ plain words: "ChatGPT Plus trial ends in 2 days, then bills $20.00."
   "Add a year of renewals to Calendar") show the plan they need as their value
   and open the sheet with that plan picked. `getPlanStatus()` re-checks the
   stored key every time (signature, revocation, last day), so an ended month
-  falls back to Free and keeps every subscription. Never collect an email or say a
-  spot is "reserved". When the free limit blocks an add, show
+  falls back to Free and keeps every subscription. Never ask for an email except
+  to sign in, and never say a spot is "reserved". When the free limit blocks an add, show
   `LIMIT_REACHED_MESSAGE`, which says how to free a slot.
 - The launch offer is real or absent: fixed dates the same for everyone, a
   day-level countdown ("Ends Tue, Dec 29"), never a timer that resets per visitor,
@@ -272,5 +282,27 @@ plain words: "ChatGPT Plus trial ends in 2 days, then bills $20.00."
   charges as Calendar-style rows that open the plan and its cancel steps. Trials
   that turn paid are in `warning`. On Free the Calendar button opens the plans
   sheet with Pro picked.
+- Accounts (`app/account.tsx`, `lib/backend`, `lib/accountSync.ts`): sign-in
+  is an email and a 6-digit code, never a password. Settings shows an "Account"
+  group above "Plan" only while accounts are on (`ACCOUNTS_ON`): today that is
+  the practice server, in development on the web only, so published builds show
+  no sign-in at all. The Account screen: signed out, a title, one sentence, the
+  email field and "Send code", then the code field, "Sign in", "Send a new code"
+  and "Use a different email"; signed in, an "Account" group (Email, Plan,
+  Subscription list with its save state), "Payments" (amount, plan, sent time and
+  reference, status as the value), then "Save now", "Sign out" and a red "Delete
+  account", each behind a plain dialog that says what stays and what goes.
+  The practice server says so in one small note; never imply it is the real
+  service. When two devices changed the list, the screen says how many
+  subscriptions each side has and offers "Keep this device’s list" or "Use the
+  account’s list"; nothing is overwritten unasked (`decideSync` in `lib/sync.ts`).
+  The plan from approved payments and the plan from a key both count; the better
+  one wins (`getPlanStatus`).
+- The owner's admin page (`npm run admin`, `scripts/admin`) is a plain HTML page
+  on this computer only, in the same tokens: payments to check, making and
+  renewing keys (from a pasted buyer message), the keys made, prices and the
+  launch offer with a preview of what buyers see, and the practice server's
+  sign-in codes and accounts. It shows each account's plan and when its list was
+  saved, never what is in the list.
 - Currency conversion uses fixed rates from `data/currencies.ts`. Any screen that
   converts must not imply live rates.

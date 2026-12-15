@@ -1,32 +1,39 @@
 import type { LaunchOffer, PaymentConfig } from '../config/payments';
 import type { PaidPlan } from '../types/subscription';
+import { ACCOUNTS_ON } from './backend';
 import { getDaysUntil, isValidDateString } from './money';
+import { formatPeso, getOfferPrice } from './pricing';
+
+export { formatPeso, getOfferPrice };
 
 export const PAID_PLANS: readonly PaidPlan[] = ['plus', 'pro'];
 
 export const PLAN_NAMES: Record<PaidPlan, string> = { plus: 'Plus', pro: 'Pro' };
 
-/** A plan can be bought once its price, a receipt channel and the public key are set. */
-export function isPlanOnSale(config: PaymentConfig, plan: PaidPlan): boolean {
+/**
+ * A plan can be bought once its price and the public key are set, and buyers
+ * have a way to report their payment: a receipt link, or (while accounts are
+ * on) the reference-number form in their account.
+ */
+export function isPlanOnSale(
+  config: PaymentConfig,
+  plan: PaidPlan,
+  accountsOn: boolean = ACCOUNTS_ON
+): boolean {
   return (
     config.monthlyPrice[plan] > 0 &&
-    config.receiptUrl.trim().length > 0 &&
+    (config.receiptUrl.trim().length > 0 || accountsOn) &&
     config.licensePublicKey.trim().length > 0
   );
 }
 
-export function isAnyPlanOnSale(config: PaymentConfig): boolean {
-  return PAID_PLANS.some((plan) => isPlanOnSale(config, plan));
+export function isAnyPlanOnSale(config: PaymentConfig, accountsOn: boolean = ACCOUNTS_ON): boolean {
+  return PAID_PLANS.some((plan) => isPlanOnSale(config, plan, accountsOn));
 }
 
 /** Keys can be checked whenever the app ships a public key, on sale or not. */
 export function canEnterLicenseKey(config: PaymentConfig): boolean {
   return config.licensePublicKey.trim().length > 0;
-}
-
-/** "₱49". Prices are whole pesos. */
-export function formatPeso(amount: number): string {
-  return `₱${Math.round(amount).toLocaleString('en-US')}`;
 }
 
 export interface LaunchOfferState {
@@ -57,11 +64,6 @@ export function getLaunchOffer(
     daysLeft: getDaysUntil(endsOn, today),
     permitNumber: offer.permitNumber.trim(),
   };
-}
-
-/** 40% off ₱49 is ₱29.40; buyers see and pay ₱29. */
-export function getOfferPrice(monthly: number, percentOff: number): number {
-  return Math.round((monthly * (100 - percentOff)) / 100);
 }
 
 export interface PlanPrice {

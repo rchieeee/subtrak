@@ -3,11 +3,13 @@ import { Platform } from 'react-native';
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { SERVICE_TEMPLATES } from '../data/templates';
+import type { SyncedData } from '../lib/backend/types';
 import {
   addDaysToDateString,
   getTodayLocalDateString,
 } from '../lib/money';
 import type {
+  AccountPlan,
   BillingCycleUnit,
   CategoryId,
   CurrencyCode,
@@ -26,7 +28,7 @@ const memoryStorage = new Map<string, string>();
  * - On browser web, uses window.localStorage
  * - During Node static prerender (`expo export`), falls back to in-memory Map
  */
-const safeStateStorage: StateStorage = {
+export const safeStateStorage: StateStorage = {
   getItem: async (name: string) => {
     if (Platform.OS === 'web') {
       if (typeof window !== 'undefined' && window.localStorage) {
@@ -128,6 +130,10 @@ interface SubscriptionState {
   completeOnboarding: () => void;
   /** Plus or Pro from a license key on this device (re-checked in lib/entitlements). */
   activateLicense: (license: PlanLicense) => void;
+  /** The signed-in account's plan, or undefined after signing out. */
+  setAccountPlan: (plan: AccountPlan | undefined) => void;
+  /** Replaces the synced part of the data with the account's saved list. */
+  replaceSyncedData: (data: SyncedData) => void;
   loadDemoData: () => void;
   resetAllData: () => void;
   restoreSnapshot: (snapshot: {
@@ -549,9 +555,28 @@ export const useSubscriptionStore = create<SubscriptionState>()(
       completeOnboarding: () => set({ hasCompletedOnboarding: true }),
 
       activateLicense: (license) =>
-        set({
-          entitlement: { plan: license.tier, expiresAt: license.validUntil, license },
+        set((state) => ({
+          entitlement: {
+            ...state.entitlement,
+            plan: license.tier,
+            expiresAt: license.validUntil,
+            license,
+          },
+        })),
+
+      setAccountPlan: (plan) =>
+        set((state) => {
+          const { server: _previous, ...rest } = state.entitlement;
+          return { entitlement: plan ? { ...rest, server: plan } : rest };
         }),
+
+      replaceSyncedData: (data) =>
+        set((state) => ({
+          subscriptions: data.subscriptions,
+          homeCurrency: data.homeCurrency,
+          paymentMethods: data.paymentMethods,
+          hasCompletedOnboarding: state.hasCompletedOnboarding || data.subscriptions.length > 0,
+        })),
 
 
       loadDemoData: () => {

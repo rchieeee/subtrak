@@ -1,6 +1,21 @@
+import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { PAYMENT_CONFIG } from '../config/payments';
+import { useToast } from '../context/ToastContext';
+import { sendPayment } from '../lib/accountSync';
+import { ACCOUNTS_ON, IS_PRACTICE, type PaymentRecord } from '../lib/backend';
 import {
   FREE_ACTIVE_LIMIT,
   getPlanStatus,
@@ -8,6 +23,7 @@ import {
   PLAN_SUMMARY,
 } from '../lib/entitlements';
 import { formatFriendlyDate, getTodayLocalDateString } from '../lib/money';
+import { formatOrderCode, makeOrderTail } from '../lib/orderCode';
 import {
   canEnterLicenseKey,
   describePlanPrice,
@@ -19,6 +35,7 @@ import {
   PAID_PLANS,
   PLAN_NAMES,
 } from '../lib/payments';
+import { useAccountStore } from '../store/useAccountStore';
 import { useSubscriptionStore } from '../store/useSubscriptionStore';
 import { FONT_SANS, RADIUS, TABULAR_NUMS, useTheme } from '../theme/theme';
 import type { PaidPlan } from '../types/subscription';
@@ -48,11 +65,15 @@ interface PlansSheetProps {
  *
  * - plans: the two plans, their price this month (with the launch offer when
  *   it runs) and, for someone on a plan, its last day.
- * - pay: the GCash QR, where to send the receipt, then the key.
+ * - pay: the GCash QR, then either
+ *   - signed in (accounts on): the GCash reference number, checked by the
+ *     owner, after which the plan turns on by itself; or
+ *   - signed out: a ready-made receipt message with an order code to send on
+ *     Messenger, then the license key that comes back.
  * - key: paste a license key.
  *
  * Not on sale (config/payments.ts incomplete): it says so and sells nothing.
- * It never collects an email or anything else; there is no server.
+ * It never asks for an email; signing in happens on the Account screen.
  */
 export function PlansSheet({
   visible,
@@ -73,6 +94,16 @@ export function PlansSheet({
   const keysAccepted = canEnterLicenseKey(PAYMENT_CONFIG);
   const offer = firstPurchase ? getLaunchOffer(PAYMENT_CONFIG.launchOffer, today) : null;
   const channel = PAYMENT_CONFIG.receiptChannel.trim();
+  const hasReceiptLink = PAYMENT_CONFIG.receiptUrl.trim().length > 0;
+  const { showToast } = useToast();
+  const signedIn = useAccountStore((s) => Boolean(s.session));
+  const payments = useAccountStore((s) => s.payments);
+  const pending = signedIn ? payments.find((p) => p.status === 'pending') ?? null : null;
+  const lastRejected =
+    signedIn && payments[0]?.status === 'rejected' ? payments[0] : null;
+  const [reference, setReference] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
 
   // Where the person moved to inside the sheet; null means "as opened".
   const [movedTo, setMovedTo] = useState<SheetMode | null>(null);
@@ -82,11 +113,58 @@ export function PlansSheet({
     picked ?? initialPlan ?? (status.plan === 'free' ? 'plus' : status.plan);
   const price = getPlanPrice(PAYMENT_CONFIG, selected, today, firstPurchase);
   const planName = PLAN_NAMES[selected];
+  const amountDue = getAmountDue(price);
+  // The order code names the plan and amount, so the owner can match the receipt.
+  const [orderTail] = useState(() => makeOrderTail());
+  const orderCode = formatOrderCode(selected, amountDue, orderTail);
+  const keySerial = entitlement.license?.serial;
+  const receiptMessage = [
+    `Hi! I paid ${formatPeso(amountDue)} for ${price.firstMonth !== null ? `my first month of Subtrak ${planName}` : `a month of Subtrak ${planName}`}.`,
+    `Order: ${orderCode}`,
+    ...(keySerial ? [`Current key: ${keySerial}`] : []),
+  ].join('\n');
 
   const close = () => {
     setMovedTo(null);
     setPicked(null);
+    setReference('');
+    setSendError(null);
     onClose();
+  };
+
+  const goToAccount = () => {
+    close();
+    router.push('/app/account');
+  };
+
+  const copyMessage = async () => {
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(receiptMessage);
+        showToast({ message: 'Message copied', tone: 'success' });
+      } catch {
+        showToast({ message: 'Couldn’t copy. Select the message and copy it.', tone: 'warning' });
+      }
+      return;
+    }
+    try {
+      await Share.share({ message: receiptMessage });
+    } catch {
+      showToast({ message: 'Couldn’t open the share sheet', tone: 'warning' });
+    }
+  };
+
+  const submitReference = async () => {
+    setSending(true);
+    setSendError(null);
+    try {
+      await sendPayment(selected, reference);
+      setReference('');
+    } catch (e) {
+      setSendError(e instanceof Error ? e.message : 'Couldn’t send it. Try again.');
+    } finally {
+      setSending(false);
+    }
   };
 
   let title = 'Subtrak Plus and Pro';
@@ -94,6 +172,9 @@ export function PlansSheet({
   if (mode === 'key') {
     title = 'Enter license key';
     subtitle = 'Paste the key you got after paying. Use the same key on all your devices.';
+  } else if (mode === 'pay' && pending) {
+    title = 'Payment sent';
+    subtitle = 'You can close this. Your plan turns on by itself once the payment is checked.';
   } else if (mode === 'pay') {
     title = `Pay for ${planName}`;
     // Step 1 names the amount; this says what it buys, so no price shows twice.
@@ -103,7 +184,7 @@ export function PlansSheet({
         : `One month of ${planName}. Nothing is charged automatically.`;
   } else if (onPlan && status.validUntil) {
     title = `Subtrak ${PLAN_NAMES[status.plan as PaidPlan]}`;
-    subtitle = `Your key works through ${formatFriendlyDate(status.validUntil, { weekday: true }, today)}. Pay for another month before then to keep it going.`;
+    subtitle = `Your ${status.source === 'account' ? 'plan' : 'key'} works through ${formatFriendlyDate(status.validUntil, { weekday: true }, today)}. Pay for another month before then to keep it going.`;
   } else if (!onSale) {
     subtitle =
       reason ||
@@ -150,13 +231,18 @@ export function PlansSheet({
             <TextButton label="Back to plans" onPress={() => setMovedTo('plans')} />
           ) : null}
         </>
+      ) : mode === 'pay' && pending ? (
+        <View style={styles.buyContent}>
+          <PendingCard payment={pending} insetFill={insetFill} justSent />
+          <Button label="Done" variant="primary" size="lg" fullWidth onPress={close} />
+        </View>
       ) : mode === 'pay' ? (
         <ScrollView
           showsVerticalScrollIndicator={false}
           style={styles.scroll}
           contentContainerStyle={styles.buyContent}
         >
-          <Step number={1} title={`Pay ${formatPeso(getAmountDue(price))} with QR Ph`}>
+          <Step number={1} title={`Pay ${formatPeso(amountDue)} with QR Ph`}>
             <View style={styles.qrCard}>
               <Image
                 source={GCASH_QR}
@@ -171,38 +257,108 @@ export function PlansSheet({
             </Text>
           </Step>
 
-          <Step number={2} title="Send your receipt">
-            <Text style={[styles.stepBody, { color: colors.textSecondary }]}>
-              Say it’s for {planName} and include the reference number. Your license key
-              comes back to you there.
-            </Text>
-            <Button
-              label={channel ? `Send receipt on ${channel}` : 'Send receipt'}
-              variant="primary"
-              size="lg"
-              fullWidth
-              onPress={() => void Linking.openURL(PAYMENT_CONFIG.receiptUrl)}
-            />
-          </Step>
+          {signedIn ? (
+            <Step number={2} title="Enter the reference number">
+              <Text style={[styles.stepBody, { color: colors.textSecondary }]}>
+                It’s on your GCash receipt as Ref. No. Your payment is checked against it, then{' '}
+                {planName} turns on by itself.
+              </Text>
+              <TextInput
+                value={reference}
+                onChangeText={(text) => {
+                  setReference(text);
+                  if (sendError) setSendError(null);
+                }}
+                placeholder="Reference number"
+                placeholderTextColor={colors.textMuted}
+                keyboardType={Platform.OS === 'web' ? 'default' : 'number-pad'}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                autoComplete="off"
+                returnKeyType="send"
+                onSubmitEditing={() => reference.trim().length >= 6 && void submitReference()}
+                accessibilityLabel="GCash reference number"
+                style={[styles.input, { backgroundColor: insetFill, color: colors.text }]}
+              />
+              {sendError ? (
+                <Text
+                  accessibilityRole="alert"
+                  accessibilityLiveRegion="polite"
+                  style={[styles.stepBody, { color: colors.danger }]}
+                >
+                  {sendError}
+                </Text>
+              ) : null}
+              <Button
+                label={sending ? 'Sending…' : 'Send for checking'}
+                variant="primary"
+                size="lg"
+                fullWidth
+                disabled={sending || reference.trim().length < 6}
+                onPress={() => void submitReference()}
+              />
+            </Step>
+          ) : hasReceiptLink ? (
+            <>
+              <Step number={2} title="Send your receipt">
+                <Text style={[styles.stepBody, { color: colors.textSecondary }]}>
+                  Send this message with a screenshot of your receipt. Your license key comes
+                  back to you there.
+                </Text>
+                <View style={[styles.message, { backgroundColor: insetFill }]}>
+                  <Text selectable style={[styles.messageText, { color: colors.text }]}>
+                    {receiptMessage}
+                  </Text>
+                </View>
+                <Button
+                  label={Platform.OS === 'web' ? 'Copy message' : 'Share message'}
+                  variant="secondary"
+                  size="lg"
+                  fullWidth
+                  onPress={() => void copyMessage()}
+                />
+                <Button
+                  label={channel ? `Open ${channel}` : 'Send receipt'}
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  onPress={() => void Linking.openURL(PAYMENT_CONFIG.receiptUrl)}
+                />
+              </Step>
 
-          <Step number={3} title="Paste your key">
-            <Button
-              label="Enter license key"
-              variant="secondary"
-              size="lg"
-              fullWidth
-              onPress={() => setMovedTo('key')}
-            />
-          </Step>
+              <Step number={3} title="Paste your key">
+                <Button
+                  label="Enter license key"
+                  variant="secondary"
+                  size="lg"
+                  fullWidth
+                  onPress={() => setMovedTo('key')}
+                />
+              </Step>
+              {ACCOUNTS_ON ? (
+                <TextButton label="Sign in instead of messaging" onPress={goToAccount} />
+              ) : null}
+            </>
+          ) : (
+            <Step number={2} title="Sign in to send your payment">
+              <Text style={[styles.stepBody, { color: colors.textSecondary }]}>
+                You’ll enter the reference number from your receipt. Once it’s checked, {planName}{' '}
+                turns on wherever you’re signed in.
+              </Text>
+              <Button label="Sign in" variant="primary" size="lg" fullWidth onPress={goToAccount} />
+            </Step>
+          )}
 
           <Text style={[styles.fine, { color: colors.textSecondary }]}>
             {onPlan && selected !== status.plan
               ? selected === 'pro'
-                ? 'Pro starts the day your new key is made. '
+                ? signedIn
+                  ? 'Pro starts the day your payment is approved. '
+                  : 'Pro starts the day your new key is made. '
                 : 'Plus starts when your Pro month ends. '
               : ''}
-            Each key lasts one month. When it ends you’re back on Free, and every
-            subscription you added stays.
+            {signedIn ? 'Each payment buys one month.' : 'Each key lasts one month.'} When it ends
+            you’re back on Free, and every subscription you added stays.
           </Text>
           <TextButton label="Change plan" onPress={() => setMovedTo('plans')} />
         </ScrollView>
@@ -247,7 +403,20 @@ export function PlansSheet({
             </Text>
           ) : null}
 
-          {onSale ? (
+          {lastRejected ? (
+            <Text style={[styles.fine, styles.offer, { color: colors.warning }]}>
+              Your last payment wasn’t approved
+              {lastRejected.reason ? `: ${lastRejected.reason.replace(/\.$/, '')}` : ''}. Message us if
+              you think that’s a mistake.
+            </Text>
+          ) : null}
+
+          {pending ? (
+            <>
+              <PendingCard payment={pending} insetFill={insetFill} />
+              <Button label="Done" variant="secondary" size="lg" fullWidth onPress={close} />
+            </>
+          ) : onSale ? (
             <Button
               label={primaryLabel}
               variant="primary"
@@ -318,6 +487,42 @@ function PlanRow({
     >
       {body}
     </Pressable>
+  );
+}
+
+/**
+ * A payment sent from the account, waiting for the owner to check it.
+ * Right after sending, the sheet's own title says what happens next.
+ */
+function PendingCard({
+  payment,
+  insetFill,
+  justSent = false,
+}: {
+  payment: PaymentRecord;
+  insetFill: string;
+  justSent?: boolean;
+}) {
+  const { colors } = useTheme();
+  const next = justSent
+    ? ''
+    : ' Your plan turns on by itself once it’s approved.';
+  return (
+    <View style={[styles.pending, { backgroundColor: insetFill }]}>
+      <AppIcon name="hourglass-outline" size={20} color={colors.warning} />
+      <View style={styles.pendingText}>
+        <Text style={[styles.planName, { color: colors.text }]}>
+          {formatPeso(payment.amount)} for {PLAN_NAMES[payment.plan]}
+          {justSent ? '' : ', being checked'}
+        </Text>
+        <Text style={[styles.planSummary, { color: colors.textSecondary }]}>
+          Reference {payment.reference}.{next}{' '}
+          {IS_PRACTICE
+            ? 'Practice server: approve it in the admin page to try it.'
+            : 'Payments are checked by hand, usually within a day.'}
+        </Text>
+      </View>
+    </View>
   );
 }
 
@@ -471,6 +676,36 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontFamily: FONT_SANS,
     textAlign: 'center',
+  },
+  input: {
+    minHeight: 50,
+    borderRadius: RADIUS.control,
+    paddingHorizontal: 14,
+    fontSize: 17,
+    fontFamily: FONT_SANS,
+    ...TABULAR_NUMS,
+  },
+  message: {
+    borderRadius: RADIUS.control,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  messageText: {
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: FONT_SANS,
+    ...TABULAR_NUMS,
+  },
+  pending: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'flex-start',
+    borderRadius: RADIUS.outer,
+    padding: 16,
+  },
+  pendingText: {
+    flex: 1,
+    gap: 4,
   },
   textBtn: {
     alignSelf: 'center',

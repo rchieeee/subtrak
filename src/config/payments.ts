@@ -4,8 +4,10 @@ import type { PaidPlan } from '../types/subscription';
  * Selling Subtrak Plus and Pro by GCash QR, with license keys the app checks itself.
  *
  * How a sale works: the buyer picks a plan, scans the QR and pays, sends the
- * receipt to `receiptUrl`, and the seller runs
- * `npm run license -- make plus "name, ref"` and sends back the key.
+ * receipt to `receiptUrl`, and the seller makes a key in the admin page
+ * (`npm run admin`) or with `npm run license -- make plus "name, ref"` and
+ * sends it back. The admin page edits the values below; it rewrites only
+ * the PAYMENT_CONFIG block.
  * A key lasts one month; to renew, the buyer pays again and gets a new key
  * (`npm run license -- renew <old key> "name, ref"`).
  *

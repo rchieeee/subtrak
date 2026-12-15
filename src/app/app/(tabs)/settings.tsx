@@ -23,6 +23,7 @@ import { usePwaInstall } from '../../../context/PwaInstallContext';
 import { useToast } from '../../../context/ToastContext';
 import { CURRENCIES } from '../../../data/currencies';
 import { PAYMENT_CONFIG } from '../../../config/payments';
+import { ACCOUNTS_ON, IS_PRACTICE } from '../../../lib/backend';
 import { buildYearIcs } from '../../../lib/calendarAlert';
 import { FREE_ACTIVE_LIMIT, getPlanStatus } from '../../../lib/entitlements';
 import { buildSubscriptionsCsv } from '../../../lib/exportCsv';
@@ -34,6 +35,7 @@ import {
   formatFriendlyDate,
   getTodayLocalDateString,
 } from '../../../lib/money';
+import { useAccountStore } from '../../../store/useAccountStore';
 import { useSubscriptionStore } from '../../../store/useSubscriptionStore';
 import { useIsHydrated } from '../../../theme/motion';
 import {
@@ -57,6 +59,9 @@ export default function SettingsScreen() {
   const isDesktop = hydrated && Platform.OS === 'web' && width >= 1024;
   const { showToast } = useToast();
   const { isInstalled, installState, triggerInstall } = usePwaInstall();
+  const accountEmail = useAccountStore((s) => s.session?.email ?? null);
+  const accountStatus = useAccountStore((s) => s.status);
+  const accountPending = useAccountStore((s) => s.payments.some((p) => p.status === 'pending'));
 
   const subscriptions = useSubscriptionStore((s) => s.subscriptions);
   const homeCurrency = useSubscriptionStore((s) => s.homeCurrency);
@@ -321,10 +326,40 @@ export default function SettingsScreen() {
           )}
         </View>
 
+        {ACCOUNTS_ON ? (
+          <ListSection
+            header="Account"
+            footer={IS_PRACTICE ? 'Practice server: accounts live on this computer for now.' : undefined}
+          >
+            <ListRow
+              icon="person-circle-outline"
+              title={accountEmail ?? 'Sign in'}
+              subtitle={
+                !accountEmail
+                  ? 'Keep your list on every device'
+                  : accountStatus === 'conflict'
+                  ? 'Choose which list to keep'
+                  : accountPending
+                  ? 'Payment waiting to be checked'
+                  : accountStatus === 'offline' || accountStatus === 'error'
+                  ? 'Your list isn’t saved right now'
+                  : 'Your list is saved to your account'
+              }
+              tone={accountEmail && (accountStatus === 'conflict' || accountStatus === 'offline' || accountStatus === 'error') ? 'warning' : 'accent'}
+              chevron
+              onPress={() => router.push('/app/account')}
+            />
+          </ListSection>
+        ) : null}
+
         {paidPlan && planStatus.validUntil ? (
           <ListSection
             header="Plan"
-            footer={`Your key works through ${formatFriendlyDate(planStatus.validUntil, { weekday: true }, today)}. Paste it on your other devices to use ${PLAN_NAMES[paidPlan]} there too.`}
+            footer={
+              planStatus.source === 'account'
+                ? `Your plan works through ${formatFriendlyDate(planStatus.validUntil, { weekday: true }, today)}. Sign in on your other devices to use ${PLAN_NAMES[paidPlan]} there too.`
+                : `Your key works through ${formatFriendlyDate(planStatus.validUntil, { weekday: true }, today)}. Paste it on your other devices to use ${PLAN_NAMES[paidPlan]} there too.`
+            }
           >
             <ListRow
               icon="sparkles-outline"

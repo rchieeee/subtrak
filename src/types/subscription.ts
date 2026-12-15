@@ -113,6 +113,16 @@ export interface Entitlement {
   expiresAt: string | null;
   /** The most recent key pasted on this device, kept after it ends. */
   license?: PlanLicense;
+  /** The plan from the signed-in account's approved payments (see lib/backend). */
+  server?: AccountPlan;
+}
+
+export interface AccountPlan {
+  /** The plan the account has today, as the server last said. */
+  grant: { plan: PaidPlan; validUntil: string } | null;
+  ended: { plan: PaidPlan; on: string } | null;
+  /** A payment was sent before, so the launch offer no longer applies. */
+  paidBefore: boolean;
 }
 
 export interface WaitlistEntry {

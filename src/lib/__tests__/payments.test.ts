@@ -26,6 +26,9 @@ describe('what is on sale', () => {
     expect(isPlanOnSale({ ...CONFIG, monthlyPrice: { plus: 0, pro: 99 } }, 'plus')).toBe(false);
     expect(isAnyPlanOnSale({ ...CONFIG, receiptUrl: ' ' })).toBe(false);
     expect(isAnyPlanOnSale({ ...CONFIG, licensePublicKey: '' })).toBe(false);
+    // With accounts on, buyers send the reference number in the app instead of a receipt link.
+    expect(isAnyPlanOnSale({ ...CONFIG, receiptUrl: '' }, true)).toBe(true);
+    expect(isAnyPlanOnSale({ ...CONFIG, receiptUrl: '', licensePublicKey: '' }, true)).toBe(false);
   });
 });
 
