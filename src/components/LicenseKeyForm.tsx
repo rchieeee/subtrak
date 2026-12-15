@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { PAYMENT_CONFIG } from '../config/payments';
 import { useToast } from '../context/ToastContext';
+import { FREE_ACTIVE_LIMIT } from '../lib/entitlements';
 import { successFeedback } from '../lib/haptics';
 import { checkLicenseKey, normalizeLicenseKey } from '../lib/license';
 import { useSubscriptionStore } from '../store/useSubscriptionStore';
@@ -56,7 +57,7 @@ export function LicenseKeyForm({
     successFeedback();
     showToast({
       message: 'Subtrak Pro is on',
-      detail: 'You can now track more than 10 subscriptions.',
+      detail: `You can now track more than ${FREE_ACTIVE_LIMIT} subscriptions.`,
       tone: 'success',
     });
     setKey('');

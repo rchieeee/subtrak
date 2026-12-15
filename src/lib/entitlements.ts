@@ -4,7 +4,7 @@ import type { Entitlement } from '../types/subscription';
 import { checkLicenseKey } from './license';
 import { isProOnSale } from './payments';
 
-export const FREE_ACTIVE_LIMIT = 10;
+export const FREE_ACTIVE_LIMIT = 3;
 
 type KeyCheckConfig = Pick<PaymentConfig, 'licensePublicKey' | 'revokedSerials'>;
 const keyChecks = new Map<string, boolean>();
