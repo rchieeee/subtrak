@@ -106,7 +106,6 @@ interface SubscriptionState {
   themePreference: ThemePreference;
   paymentMethods: string[];
   entitlement: Entitlement;
-  waitlistEmail: string | null;
   installNudgeDismissed: boolean;
   hasCompletedOnboarding: boolean;
 
@@ -124,7 +123,6 @@ interface SubscriptionState {
   setThemePreference: (theme: ThemePreference) => void;
   addPaymentMethod: (label: string) => void;
   removePaymentMethod: (label: string) => void;
-  joinWaitlist: (email: string) => void;
   dismissInstallNudge: () => void;
   completeOnboarding: () => void;
   loadDemoData: () => void;
@@ -345,7 +343,6 @@ export const useSubscriptionStore = create<SubscriptionState>()(
       themePreference: 'system',
       paymentMethods: DEFAULT_PAYMENT_METHODS,
       entitlement: { plan: 'free', expiresAt: null },
-      waitlistEmail: null,
       installNudgeDismissed: false,
       hasCompletedOnboarding: false,
 
@@ -544,8 +541,6 @@ export const useSubscriptionStore = create<SubscriptionState>()(
         }));
       },
 
-      joinWaitlist: (email) => set({ waitlistEmail: email.trim().toLowerCase() }),
-
       dismissInstallNudge: () => set({ installNudgeDismissed: true }),
 
       completeOnboarding: () => set({ hasCompletedOnboarding: true }),
@@ -585,7 +580,6 @@ export const useSubscriptionStore = create<SubscriptionState>()(
         themePreference: state.themePreference,
         paymentMethods: state.paymentMethods,
         entitlement: state.entitlement,
-        waitlistEmail: state.waitlistEmail,
         installNudgeDismissed: state.installNudgeDismissed,
         hasCompletedOnboarding: state.hasCompletedOnboarding,
       }),

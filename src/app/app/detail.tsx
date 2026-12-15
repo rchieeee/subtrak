@@ -213,7 +213,7 @@ export default function SubscriptionDetailScreen() {
     goBackOr();
     showToast({
       message: `Deleted ${snapshot.name}`,
-      detail: 'History removed from ledger',
+      detail: 'Removed from Subtrak',
       tone: 'warning',
       undoLabel: 'Undo',
       onUndo: () => restoreSubscription(snapshot),

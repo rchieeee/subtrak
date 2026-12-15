@@ -19,7 +19,7 @@ import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
 import { Button } from '../../../components/ui/Button';
 import { FrostedSurface } from '../../../components/ui/FrostedSurface';
 import { RollingNumber } from '../../../components/ui/RollingNumber';
-import { canAddActiveSubscription } from '../../../lib/entitlements';
+import { canAddActiveSubscription, LIMIT_REACHED_MESSAGE } from '../../../lib/entitlements';
 import { calculateDashboardTotals, formatCurrency } from '../../../lib/money';
 import { useSubscriptionStore } from '../../../store/useSubscriptionStore';
 import {
@@ -669,6 +669,7 @@ export default function AppTabsLayout() {
 
       <ProPreviewModal
         visible={proModalVisible}
+        reason={LIMIT_REACHED_MESSAGE}
         onClose={() => setProModalVisible(false)}
       />
     </View>

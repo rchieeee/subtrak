@@ -189,7 +189,9 @@ export function AnimatedModalShell({
 
   return (
     <Modal
-      visible={mounted}
+      // `visible` wins so an open request can never be lost; `mounted` only
+      // keeps the dialog on screen while the exit animation plays.
+      visible={visible || mounted}
       transparent
       animationType="none"
       onRequestClose={onClose}

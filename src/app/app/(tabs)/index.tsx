@@ -29,7 +29,7 @@ import { usePwaInstall } from '../../../context/PwaInstallContext';
 import { useToast } from '../../../context/ToastContext';
 import { CATEGORIES } from '../../../data/categories';
 import { QUICK_CURRENCIES } from '../../../data/currencies';
-import { canAddActiveSubscription, isPro } from '../../../lib/entitlements';
+import { canAddActiveSubscription, isPro, LIMIT_REACHED_MESSAGE } from '../../../lib/entitlements';
 import {
   calculateDashboardTotals,
   convertCurrency,
@@ -242,7 +242,7 @@ export default function DashboardScreen() {
         message: `Added ${count} ${
           count === 1 ? 'subscription' : 'subscriptions'
         }`,
-        detail: `Tracking in ${homeCurrency} on your 30-day radar`,
+        detail: `Totals are in ${homeCurrency}`,
         tone: 'success',
         undoLabel: 'Undo',
         onUndo: () => {
@@ -254,7 +254,7 @@ export default function DashboardScreen() {
       completeOnboarding();
       scrollRef.current?.scrollTo({ y: 0, animated: false });
       showToast({
-        message: 'Started with an empty ledger',
+        message: 'Starting with an empty list',
         detail: 'Tap + New anytime to add your first plan',
         tone: 'info',
         undoLabel: 'Undo',
@@ -272,7 +272,7 @@ export default function DashboardScreen() {
     completeOnboarding();
     scrollRef.current?.scrollTo({ y: 0, animated: false });
     showToast({
-      message: 'Started with an empty ledger',
+      message: 'Starting with an empty list',
       detail: 'Tap + New anytime to add a subscription',
       tone: 'info',
       undoLabel: 'Undo',
@@ -364,7 +364,7 @@ export default function DashboardScreen() {
               { color: colors.text, fontFamily: FONT_SANS },
             ]}
           >
-            Set up your ledger
+            Add what you pay for
           </Text>
           <Text style={[styles.onboardingSub, { color: colors.textSecondary }]}>
             Pick your currency and tap services you pay for.
@@ -554,7 +554,7 @@ export default function DashboardScreen() {
                 ? `Start tracking ${selectedCount} ${
                     selectedCount === 1 ? 'plan' : 'plans'
                   } · ${formatCurrency(previewTotals.monthlyTotal, homeCurrency)}/mo`
-                : 'Start with an empty ledger'
+                : 'Start with an empty list'
             }
             rightIcon="arrow-forward"
             onPress={handleFinishQuickStart}
@@ -1303,6 +1303,7 @@ export default function DashboardScreen() {
 
       <ProPreviewModal
         visible={proModalVisible}
+        reason={LIMIT_REACHED_MESSAGE}
         onClose={() => setProModalVisible(false)}
       />
     </View>

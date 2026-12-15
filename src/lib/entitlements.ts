@@ -17,6 +17,9 @@ export function canAddActiveSubscription(
   return activeCount < FREE_ACTIVE_LIMIT;
 }
 
+/** Shown when the free limit blocks adding a plan. Says what the person can do today. */
+export const LIMIT_REACHED_MESSAGE = `The free plan tracks up to ${FREE_ACTIVE_LIMIT} active subscriptions, and Pro isn’t available yet. To add another, mark one you no longer pay for as cancelled.`;
+
 export interface ProFeatureItem {
   id: string;
   title: string;
@@ -24,41 +27,33 @@ export interface ProFeatureItem {
   icon: AppIconName;
 }
 
+/**
+ * Planned Pro features, shown as a roadmap. None of these exist yet, so the
+ * UI must label them as planned. Do not list anything the free app already does.
+ */
 export const PRO_FEATURES: ProFeatureItem[] = [
   {
     id: 'unlimited',
-    title: 'Unlimited subscriptions',
-    description: 'Track every streaming, AI, work, and utility bill with zero limits.',
+    title: `More than ${FREE_ACTIVE_LIMIT} subscriptions`,
+    description: 'Track every plan you pay for, with no limit.',
     icon: 'infinite-outline',
   },
   {
     id: 'multi-alerts',
-    title: 'Multiple & custom alerts',
-    description: 'Get reminded 7 days, 3 days, and morning-of via push + email.',
+    title: 'More reminders',
+    description: 'Several reminders per plan, such as a week before and the morning of.',
     icon: 'notifications-outline',
   },
   {
-    id: 'insights',
-    title: 'Smart Insights & Worth-It Score',
-    description: 'Spot annual-plan savings, duplicate tools, and unused apps.',
-    icon: 'sparkles-outline',
-  },
-  {
-    id: 'price-hikes',
-    title: 'Price-hike alerts & history',
-    description: 'Catch quiet subscription price increases the moment they happen.',
-    icon: 'trending-up-outline',
+    id: 'sync',
+    title: 'Sync across devices',
+    description: 'The same list on your phone and your computer.',
+    icon: 'cloud-done-outline',
   },
   {
     id: 'family',
-    title: 'Family & Split tracking',
-    description: 'Share plans with partners or roommates and see who owes what.',
+    title: 'Shared plans',
+    description: 'Split a family plan and see who owes what.',
     icon: 'people-outline',
-  },
-  {
-    id: 'export',
-    title: 'CSV / PDF export & Cloud Sync',
-    description: 'Sync across devices and export clean expense reports anytime.',
-    icon: 'cloud-done-outline',
   },
 ];

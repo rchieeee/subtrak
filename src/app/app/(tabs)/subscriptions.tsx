@@ -23,6 +23,7 @@ import {
   canAddActiveSubscription,
   FREE_ACTIVE_LIMIT,
   isPro,
+  LIMIT_REACHED_MESSAGE,
 } from '../../../lib/entitlements';
 import { formatSlotCapacity } from '../../../lib/rollingMath';
 import {
@@ -651,6 +652,7 @@ export default function SubscriptionsScreen() {
 
       <ProPreviewModal
         visible={proModalVisible}
+        reason={LIMIT_REACHED_MESSAGE}
         onClose={() => setProModalVisible(false)}
       />
     </SafeAreaView>

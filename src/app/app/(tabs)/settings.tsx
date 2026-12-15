@@ -49,7 +49,6 @@ export default function SettingsScreen() {
   const themePreference = useSubscriptionStore((s) => s.themePreference);
   const paymentMethods = useSubscriptionStore((s) => s.paymentMethods);
   const entitlement = useSubscriptionStore((s) => s.entitlement);
-  const waitlistEmail = useSubscriptionStore((s) => s.waitlistEmail);
   const hasCompletedOnboarding = useSubscriptionStore(
     (s) => s.hasCompletedOnboarding
   );
@@ -228,7 +227,7 @@ export default function SettingsScreen() {
           <View style={styles.stashTop}>
             <View style={styles.stashHeadlineBlock}>
               <Text style={[styles.stashEyebrow, { color: colors.accentDark }]}>
-                Yearly savings stash
+                Kept by cancelling, per year
               </Text>
               <RollingNumber
                 value={totals.yearlySavings}
@@ -328,12 +327,11 @@ export default function SettingsScreen() {
                 >
                   {userIsPro
                     ? 'All Pro features unlocked'
-                    : `${totals.activeCount}/${FREE_ACTIVE_LIMIT} active slots used`}
-                  {waitlistEmail ? ` · early bird: ${waitlistEmail}` : ''}
+                    : `${totals.activeCount} of ${FREE_ACTIVE_LIMIT} active subscriptions`}
                 </Text>
               </View>
               <Button
-                label="Subtrak Pro"
+                label="About Pro"
                 size="sm"
                 variant="secondary"
                 onPress={() => setProVisible(true)}
@@ -348,7 +346,7 @@ export default function SettingsScreen() {
                   Install on home screen
                 </Text>
                 <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
-                  Run full-screen and offline at zero cost
+                  Opens full screen and works offline
                 </Text>
               </View>
               <InstallButton compact label="Install" />
@@ -376,7 +374,9 @@ export default function SettingsScreen() {
                   Home currency
                 </Text>
                 <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
-                  Totals convert automatically into your selected currency.
+                  Totals show in this currency. Plans billed in another
+                  currency are converted with fixed exchange rates, not live
+                  ones, so treat those totals as estimates.
                 </Text>
               </View>
               <View style={styles.chipWrap}>
