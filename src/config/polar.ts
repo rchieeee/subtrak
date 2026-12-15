@@ -31,10 +31,11 @@ export interface PolarConfig {
 
 export const POLAR_CONFIG: PolarConfig = {
   environment: 'sandbox',
-  organizationId: '',
-  checkoutUrl: '',
-  organizationSlug: '',
-  priceLabel: '',
+  organizationId: 'b881c1c1-0eff-406a-82b6-c86d212549cf',
+  checkoutUrl:
+    'https://sandbox-api.polar.sh/v1/checkout-links/polar_cl_yN2pWJ25ugNe8sWN8T7mcunDHTXEMLEoWVXa01CDzfy/redirect',
+  organizationSlug: 'subtrak',
+  priceLabel: '$4.99',
   billing: 'once',
   activationLimit: 3,
 };
