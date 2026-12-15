@@ -55,7 +55,7 @@ export function BrandLogo({
         </Text>
         {showTagline ? (
           <Text style={[styles.tagline, { color: colors.textSecondary }]}>
-            Subscription ledger
+            Subscription tracker
           </Text>
         ) : null}
       </View>

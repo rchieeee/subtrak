@@ -42,8 +42,8 @@ export default function NotFoundScreen() {
           Page not found
         </Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-          Trak couldn&apos;t find that route. Head back to your Subtrak
-          ledger.
+          Trak couldn&apos;t find that page. Your subscriptions are
+          still where you left them.
         </Text>
         <View style={styles.actions}>
           <Button

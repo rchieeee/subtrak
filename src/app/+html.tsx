@@ -72,10 +72,10 @@ export default function Root({ children }: PropsWithChildren) {
           name="viewport"
           content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover"
         />
-        <title>Subtrak · Subscription Ledger &amp; Savings Tracker</title>
+        <title>Subtrak · Subscription tracker</title>
         <meta
           name="description"
-          content="See every subscription you pay for, catch free trials before they bill, and count every dollar you save."
+          content="See every subscription you pay for, what charges next, and which free trials are about to end."
         />
         <meta
           name="theme-color"
@@ -98,17 +98,17 @@ export default function Root({ children }: PropsWithChildren) {
         <meta property="og:site_name" content="Subtrak" />
         <meta
           property="og:title"
-          content="Subtrak · Subscription Ledger &amp; Savings Tracker"
+          content="Subtrak · Subscription tracker"
         />
         <meta
           property="og:description"
-          content="See every subscription you pay for, catch free trials before they bill, and count every dollar you save."
+          content="See every subscription you pay for, what charges next, and which free trials are about to end."
         />
         <meta property="og:type" content="website" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta
           name="twitter:title"
-          content="Subtrak · Subscription Ledger &amp; Savings Tracker"
+          content="Subtrak · Subscription tracker"
         />
         <meta
           name="twitter:description"

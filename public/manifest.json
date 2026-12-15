@@ -1,7 +1,7 @@
 {
   "name": "Subtrak — Subscription Tracker",
   "short_name": "Subtrak",
-  "description": "See every subscription you pay for, get warned before each charge, and cancel the ones you don't use.",
+  "description": "See every subscription you pay for, what charges next, and which free trials are about to end.",
   "start_url": "/app",
   "scope": "/",
   "display": "standalone",
