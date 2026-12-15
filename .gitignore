@@ -42,3 +42,7 @@ yarn-error.*
 
 # local agent settings
 .claude/settings.local.json
+
+# hosting and secrets
+.vercel
+.env
