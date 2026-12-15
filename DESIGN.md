@@ -1,5 +1,5 @@
 ---
-version: 4.0
+version: 4.1
 name: Subtrak
 description: Apple-native design system. System font, iOS semantic colors, grouped inset lists, one green brand tint, honest copy, and Trak the cat.
 colors:
@@ -106,6 +106,36 @@ Tokens live in `src/theme/theme.tsx`. Read colors only through `useTheme().color
 - **Tab bar**: floating frosted capsule, tint for the active tab.
 - **Calendar**: the selected day is a label-colored square (like Apple Calendar);
   today is outlined in tint.
+- **Text fields**: at least 44pt tall with 16px text. Smaller text makes iOS Safari
+  zoom the whole page when the field is focused.
+- **Dates**: never ask people to type a date. Use `components/ui/DateField`: the
+  iOS compact date button (`@expo/ui` DateTimePicker), the Material date dialog
+  on Android, and the browser's own `<input type="date">` on web
+  (`DateField.web.tsx`). Quick chips ("Today", "+7 days") sit underneath.
+- **Switches**: tint track, white thumb (`SWITCH_THUMB`). On web, pass
+  `activeThumbColor` too, or react-native-web draws the thumb teal.
+- **Sheets** (`components/ui/AnimatedModalShell`): the modal shows whenever
+  `visible` is true; internal `mounted` state only keeps it on screen during
+  the exit animation. Inset lists inside a dark sheet use `surfaceStrong`,
+  because the sheet itself is `surfaceElevated`.
+
+## Landing page
+
+`src/app/index.tsx` is one centered column (at most 680pt) that reads like an
+Apple support page, not a SaaS template:
+
+1. Hero: Trak, one plain headline, one sentence, "Open Subtrak" and (web, not
+   installed) "Install the app", then a one-line footnote.
+2. A preview card of next charges, labeled as sample data.
+3. "What Subtrak does": a grouped list. Every line must be true of the app today.
+4. "What do you pay each month?": service chips (no per-chip prices), a running
+   monthly and yearly total, and a footnote that prices are typical and other
+   currencies use fixed rates.
+5. "Private by design", then a closing line with the free limit. Wide screens add
+   a QR code to open Subtrak on a phone.
+
+No fake phone frames, sticky install bars, all-caps eyebrows, invented savings
+percentages, waitlists or "early-bird" pricing.
 
 ## Mascot: Trak
 
@@ -163,3 +193,9 @@ plain words: "ChatGPT Plus trial ends in 2 days, then bills $20.00."
   `router.back()`, so deep-linked screens can still go back.
 - Features that only exist on one platform (such as `.ics` download on web) must
   say so on the others, never fake success.
+- Pro is not on sale. `ProPreviewModal` lists `PRO_FEATURES` as planned, and only
+  things the free app does not already do. Never collect an email or say a spot is
+  "reserved" without a server that receives it. When the free limit blocks an
+  add, show `LIMIT_REACHED_MESSAGE`, which says how to free a slot.
+- Currency conversion uses fixed rates from `data/currencies.ts`. Any screen that
+  converts must not imply live rates.

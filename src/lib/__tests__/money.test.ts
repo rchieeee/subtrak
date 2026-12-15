@@ -11,6 +11,7 @@ import {
   convertCurrency,
   formatCurrency,
   formatFriendlyDate,
+  formatLocalDate,
   getDaysUntil,
   getEffectiveChargeDate,
   getNextBillingDate,
@@ -18,6 +19,7 @@ import {
   isTrialActive,
   normalizeToMonthly,
   normalizeToYearly,
+  parseLocalDate,
 } from '../money';
 import type { Subscription } from '../../types/subscription';
 
@@ -245,5 +247,19 @@ describe('formatFriendlyDate', () => {
     expect(formatFriendlyDate('2026-12-17', { weekday: true }, '2026-12-15')).toBe('Thu, Dec 17');
     expect(formatFriendlyDate('2027-01-02', {}, '2026-12-15')).toBe('Jan 2, 2027');
     expect(formatFriendlyDate('not-a-date')).toBe('not-a-date');
+  });
+});
+
+describe('date picker round trip', () => {
+  it('returns the same YYYY-MM-DD after parse and format', () => {
+    for (const d of ['2026-01-01', '2026-02-28', '2028-02-29', '2026-12-31']) {
+      expect(formatLocalDate(parseLocalDate(d))).toBe(d);
+    }
+  });
+
+  it('falls back to today for an empty or broken value', () => {
+    const today = formatLocalDate(new Date());
+    expect(formatLocalDate(parseLocalDate(''))).toBe(today);
+    expect(formatLocalDate(parseLocalDate('not-a-date'))).toBe(today);
   });
 });

@@ -15,6 +15,7 @@ import { ServiceBadge } from '../../components/ServiceBadge';
 import { AppIcon } from '../../components/ui/AppIcon';
 import { Button } from '../../components/ui/Button';
 import { CollapsibleSection } from '../../components/ui/CollapsibleSection';
+import { DateField } from '../../components/ui/DateField';
 import { FormField } from '../../components/ui/FormField';
 import { FrostedSurface } from '../../components/ui/FrostedSurface';
 import { RollingNumber } from '../../components/ui/RollingNumber';
@@ -23,7 +24,7 @@ import { useToast } from '../../context/ToastContext';
 import { CATEGORIES, CATEGORY_LIST } from '../../data/categories';
 import { QUICK_CURRENCIES } from '../../data/currencies';
 import { SERVICE_TEMPLATES } from '../../data/templates';
-import { canAddActiveSubscription } from '../../lib/entitlements';
+import { canAddActiveSubscription, LIMIT_REACHED_MESSAGE } from '../../lib/entitlements';
 import { goBackOr } from '../../lib/navigation';
 import {
   addCycle,
@@ -41,6 +42,7 @@ import {
   FONT_SANS,
   getCardElevation,
   RADIUS,
+  SWITCH_THUMB,
   TABULAR_NUMS,
   useTheme,
 } from '../../theme/theme';
@@ -147,8 +149,6 @@ export default function AddEditSubscriptionScreen() {
 
   const nameInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const amountInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const dateInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const trialDateInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const filteredTemplates = useMemo(() => {
     const q = templateSearch.trim().toLowerCase();
@@ -193,12 +193,10 @@ export default function AddEditSubscriptionScreen() {
       nextErrors.amount = 'Enter a valid price amount.';
     }
     if (!isValidDateString(nextBillingDate)) {
-      nextErrors.nextBillingDate =
-        'Use YYYY-MM-DD format (for example, 2026-12-25).';
+      nextErrors.nextBillingDate = 'Choose the next billing date.';
     }
     if (isTrial && !isValidDateString(trialEndsAt)) {
-      nextErrors.trialEndsAt =
-        'Use YYYY-MM-DD format (for example, 2026-12-20).';
+      nextErrors.trialEndsAt = 'Choose the day the trial ends.';
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -208,10 +206,6 @@ export default function AddEditSubscriptionScreen() {
         nameInputRef.current?.focus();
       } else if (nextErrors.amount) {
         amountInputRef.current?.focus();
-      } else if (nextErrors.nextBillingDate) {
-        dateInputRef.current?.focus();
-      } else if (nextErrors.trialEndsAt) {
-        trialDateInputRef.current?.focus();
       }
       return;
     }
@@ -848,40 +842,22 @@ export default function AddEditSubscriptionScreen() {
 
               <FormField
                 label="Next billing date"
-                hint="YYYY-MM-DD"
                 error={fieldErrors.nextBillingDate}
                 shakeKey={shakeSeq}
               >
-                <TextInput
-                  ref={dateInputRef}
+                <DateField
                   value={nextBillingDate}
-                  onChangeText={(val) => {
+                  onChange={(val) => {
                     setNextBillingDate(val);
-                    if (
-                      fieldErrors.nextBillingDate &&
-                      isValidDateString(val)
-                    ) {
+                    if (fieldErrors.nextBillingDate && isValidDateString(val)) {
                       setFieldErrors((prev) => ({
                         ...prev,
                         nextBillingDate: undefined,
                       }));
                     }
                   }}
-                  placeholder="2026-12-25"
-                  placeholderTextColor={colors.textMuted}
                   accessibilityLabel="Next billing date"
-                  style={[
-                    styles.input,
-                    TABULAR_NUMS,
-                    {
-                      backgroundColor: colors.surfaceSubtle,
-                      borderColor: fieldErrors.nextBillingDate
-                        ? colors.danger
-                        : colors.border,
-                      color: colors.text,
-                      fontFamily: FONT_NUMERIC,
-                    },
-                  ]}
+                  invalid={Boolean(fieldErrors.nextBillingDate)}
                 />
               </FormField>
 
@@ -894,6 +870,9 @@ export default function AddEditSubscriptionScreen() {
                 ].map((quick) => (
                   <Pressable
                     key={quick.label}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Set next billing date to ${quick.label.toLowerCase()}`}
+                    hitSlop={6}
                     onPress={() => {
                       setNextBillingDate(quick.date);
                       if (fieldErrors.nextBillingDate) {
@@ -927,7 +906,7 @@ export default function AddEditSubscriptionScreen() {
             <Text
               style={[styles.outsideHeading, { color: colors.textSecondary }]}
             >
-              Trial guardian
+              Free trial
             </Text>
             <View
               style={[
@@ -939,12 +918,12 @@ export default function AddEditSubscriptionScreen() {
               <View style={styles.switchRow}>
                 <View style={styles.flexOne}>
                   <Text style={[styles.label, { color: colors.text }]}>
-                    Free trial tracking
+                    This is a free trial
                   </Text>
                   <Text
                     style={[styles.switchSub, { color: colors.textSecondary }]}
                   >
-                    Flag prominently before it converts to paid
+                    Subtrak shows when it ends and what it will charge
                   </Text>
                 </View>
                 <Switch
@@ -952,9 +931,13 @@ export default function AddEditSubscriptionScreen() {
                   onValueChange={setIsTrial}
                   trackColor={{
                     false: colors.borderStrong,
-                    true: colors.warning,
+                    true: colors.accent,
                   }}
-                  accessibilityLabel="Toggle free trial tracking"
+                  thumbColor={SWITCH_THUMB}
+                  ios_backgroundColor={colors.borderStrong}
+                  // react-native-web draws the "on" thumb teal unless told otherwise.
+                  {...({ activeThumbColor: SWITCH_THUMB } as object)}
+                  accessibilityLabel="This is a free trial"
                 />
               </View>
 
@@ -962,14 +945,12 @@ export default function AddEditSubscriptionScreen() {
                 <View style={styles.trialFields}>
                   <FormField
                     label="Trial ends on"
-                    hint="YYYY-MM-DD"
                     error={fieldErrors.trialEndsAt}
                     shakeKey={shakeSeq}
                   >
-                    <TextInput
-                      ref={trialDateInputRef}
+                    <DateField
                       value={trialEndsAt}
-                      onChangeText={(val) => {
+                      onChange={(val) => {
                         setTrialEndsAt(val);
                         if (fieldErrors.trialEndsAt && isValidDateString(val)) {
                           setFieldErrors((prev) => ({
@@ -978,27 +959,17 @@ export default function AddEditSubscriptionScreen() {
                           }));
                         }
                       }}
-                      placeholder="2026-12-20"
-                      placeholderTextColor={colors.textMuted}
                       accessibilityLabel="Trial end date"
-                      style={[
-                        styles.input,
-                        TABULAR_NUMS,
-                        {
-                          backgroundColor: colors.surfaceSubtle,
-                          borderColor: fieldErrors.trialEndsAt
-                            ? colors.danger
-                            : colors.border,
-                          color: colors.text,
-                          fontFamily: FONT_NUMERIC,
-                        },
-                      ]}
+                      invalid={Boolean(fieldErrors.trialEndsAt)}
                     />
                   </FormField>
                   <View style={styles.chipWrap}>
                     {[2, 3, 7, 14].map((d) => (
                       <Pressable
                         key={d}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Trial ends in ${d} days`}
+                        hitSlop={6}
                         onPress={() => {
                           setTrialEndsAt(addDaysToDateString(today, d));
                           if (fieldErrors.trialEndsAt) {
@@ -1301,6 +1272,7 @@ export default function AddEditSubscriptionScreen() {
 
       <ProPreviewModal
         visible={proModalVisible}
+        reason={LIMIT_REACHED_MESSAGE}
         onClose={() => setProModalVisible(false)}
       />
     </SafeAreaView>
@@ -1480,8 +1452,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: RADIUS.control,
     paddingHorizontal: 12,
-    height: 38,
-    fontSize: 14,
+    height: 44,
+    // 16px keeps iOS Safari from zooming the page when the field is focused.
+    fontSize: 16,
   },
   swatchRow: {
     flexDirection: 'row',
@@ -1511,14 +1484,14 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   chip: {
-    height: 30,
-    paddingHorizontal: 10,
+    height: 32,
+    paddingHorizontal: 12,
     justifyContent: 'center',
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: 16,
+    borderWidth: 0,
   },
   chipText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '500',
   },
   countRow: {

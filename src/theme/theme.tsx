@@ -110,6 +110,9 @@ export const DARK_COLORS: ThemeColors = {
   badgeRing: 'rgba(255, 255, 255, 0.10)',
 };
 
+/** The iOS switch thumb is white in light and dark appearance. */
+export const SWITCH_THUMB = '#FFFFFF';
+
 export const RADIUS = {
   sm: 6,
   outer: 14,

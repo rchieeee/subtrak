@@ -70,6 +70,8 @@ You are working on **Subtrak**, a privacy-first subscription tracker (Expo SDK 5
 - For charge dates and trials, use `getEffectiveChargeDate`, `isTrialActive` and `isTrialEndOccurrence`. Never re-derive trial logic inline.
 - Use `goBackOr()` instead of `router.back()`.
 - A feature that is missing on a platform must say so. Never show a success state for something that didn't happen.
+- Pro is not on sale and there is no server. Never collect emails, take "reservations" or quote prices; list Pro features as planned (see `DESIGN.md`).
+- Dates are picked with `DateField`, never typed.
 
 ### Dependencies and agent skills
 
