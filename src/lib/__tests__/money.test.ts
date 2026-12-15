@@ -193,15 +193,16 @@ describe('dashboard totals, worth-it score, and entitlements', () => {
     expect(great.costPerUse).toBeCloseTo(1.2, 4);
   });
 
-  test('entitlement helpers enforce Free limit and unlimited Pro', () => {
+  test('entitlement helpers enforce the Free limit; "pro" without a valid key is Free', () => {
     const free = { plan: 'free' as const, expiresAt: null };
-    const pro = { plan: 'pro' as const, expiresAt: null };
+    const keyless = { plan: 'pro' as const, expiresAt: null };
 
     expect(isPro(free)).toBe(false);
-    expect(isPro(pro)).toBe(true);
+    expect(isPro(keyless)).toBe(false);
     expect(canAddActiveSubscription(FREE_ACTIVE_LIMIT - 1, free)).toBe(true);
     expect(canAddActiveSubscription(FREE_ACTIVE_LIMIT, free)).toBe(false);
-    expect(canAddActiveSubscription(50, pro)).toBe(true);
+    expect(canAddActiveSubscription(FREE_ACTIVE_LIMIT, keyless)).toBe(false);
+    // Unlimited Pro with a real signed key is covered in entitlements.test.ts.
   });
 });
 

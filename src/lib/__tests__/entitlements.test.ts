@@ -3,12 +3,13 @@ import {
   canAddActiveSubscription,
   FREE_ACTIVE_LIMIT,
   getLimitReachedMessage,
-  getProIncluded,
   isPro,
   LIMIT_REACHED_MESSAGE,
   PRO_FEATURES,
 } from '../entitlements';
+import nacl from 'tweetnacl';
 import type { Entitlement } from '../../types/subscription';
+import { makeLicenseKey } from '../license';
 
 const FREE: Entitlement = { plan: 'free', expiresAt: null };
 
@@ -30,17 +31,24 @@ describe('entitlements', () => {
     expect(LIMIT_REACHED_MESSAGE).not.toMatch(/\$|reserve|early.bird/i);
   });
 
-  it('never lets a sandbox key unlock a live build, or the other way round', () => {
-    const license = {
-      key: 'K',
-      activationId: 'a',
-      environment: 'sandbox' as const,
-      activatedAt: '2026-12-15T00:00:00Z',
-      lastCheckedAt: '2026-12-15T00:00:00Z',
+  it('turns Pro on only for a stored key that still passes its check', () => {
+    const pair = nacl.sign.keyPair.fromSeed(new Uint8Array(32).fill(3));
+    const config = {
+      licensePublicKey: Buffer.from(pair.publicKey).toString('base64'),
+      revokedSerials: [] as string[],
     };
+    const key = makeLicenseKey(pair.secretKey, {
+      tier: 'pro',
+      serial: Uint8Array.from([1, 2, 3, 4]),
+      issuedAt: new Date('2026-12-15T00:00:00Z'),
+    });
+    const license = { key, serial: '01020304', tier: 'pro' as const, activatedAt: '2026-12-15T00:00:00Z' };
     const pro: Entitlement = { plan: 'pro', expiresAt: null, license };
-    expect(isPro(pro, 'sandbox')).toBe(true);
-    expect(isPro(pro, 'production')).toBe(false);
+    expect(isPro(pro, config)).toBe(true);
+    // A hand-edited "pro" with no key, a forged key, or a revoked key is the free plan.
+    expect(isPro({ plan: 'pro', expiresAt: null }, config)).toBe(false);
+    expect(isPro({ ...pro, license: { ...license, key: key.slice(0, -3) + 'AAA' } }, config)).toBe(false);
+    expect(isPro(pro, { ...config, revokedSerials: ['01020304'] })).toBe(false);
   });
 
   it('points a blocked person at Pro only once Pro is on sale', () => {
@@ -51,17 +59,6 @@ describe('entitlements', () => {
     }
     expect(getLimitReachedMessage(true)).toMatch(/get pro/i);
     expect(getLimitReachedMessage(false)).toMatch(/isn.t available/i);
-  });
-
-  it('lists only what Pro does today on the purchase sheet', () => {
-    const included = getProIncluded(3);
-    expect(included.map((f) => f.title)).toEqual([
-      `More than ${FREE_ACTIVE_LIMIT} subscriptions`,
-      'Up to 3 devices',
-    ]);
-    expect(getProIncluded(1)[1].title).toBe('One device');
-    const text = included.map((f) => `${f.title} ${f.description}`).join(' ');
-    expect(text).not.toMatch(/sync|shared|reminder/i);
   });
 
   it('only lists planned features that the free app does not already have', () => {

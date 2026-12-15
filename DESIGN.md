@@ -1,5 +1,5 @@
 ---
-version: 4.3
+version: 4.4
 name: Subtrak
 description: Apple-native design system. System font, iOS semantic colors, grouped inset lists, one green brand tint, honest copy, and Trak the cat.
 colors:
@@ -165,7 +165,7 @@ next, and flags free trials before they turn into bills."
    alternating sides on wide screens. Sample dates come from the visitor's
    clock, never the build's. Every line must be true of the app today.
 4. "Private by design", then a closing line with the free limit, plus Pro's price
-   in words (`getPriceInWords`) once Pro is on sale. Wide screens add a QR code
+   in words (`getPriceInWords` in `lib/payments.ts`) once Pro is on sale. Wide screens add a QR code
    to open Subtrak on a phone.
 
 Nothing fades in on scroll; the hero's entrance is the page's one moment.
@@ -232,19 +232,18 @@ plain words: "ChatGPT Plus trial ends in 2 days, then bills $20.00."
   .json file on web and open the share sheet on phones; the toast only confirms a
   share that happened.
 - Calendar data comes from `getMonthCharges()` in `lib/calendarInsights.ts`.
-- Pro is sold through Polar, set in `config/polar.ts` (public values only, never
-  an access token). `isProOnSale()` decides which `ProPreviewModal` shows:
+- Pro is sold by GCash QR, set in `config/payments.ts` (public values only).
+  `isProOnSale()` decides which `ProPreviewModal` shows:
   - Not on sale: `PRO_FEATURES` labelled "Planned for Pro", and a Done button.
-  - On sale: "Included" from `getProIncluded()` (only what Pro does today), one
-    primary button from `getBuyLabel()` that opens the checkout link, the
-    `getBillingNote()` line, and "I already have a key".
-  - Key entry is `LicenseKeyForm`: link to Polar's customer portal, one field,
-    "Turn on Pro", and a plain error under the field for each failure.
-  Settings shows "Enter license key" while free and on sale, and "Remove Pro from
-  this device" once Pro is on; Pro only goes away after Polar confirms.
-  `/app/pro` is where Polar sends buyers after checkout. `useLicenseRecheck`
-  re-checks the key weekly; being offline never turns Pro off. A sandbox key never
-  unlocks a production build (`isPro` compares environments).
+  - On sale: one sentence on what Pro does and its price, then three numbered
+    steps: 1. the QR on a white card (the one fixed white in the app: QR codes
+    need a light ground to scan in dark mode), 2. "Send receipt on <channel>",
+    3. "Enter license key".
+  - Key entry is `LicenseKeyForm`: one multi-line field, "Turn on Pro", and a
+    plain error under the field. The check is offline (`lib/license.ts`).
+  Settings shows "Enter license key" while free, and "Subtrak Pro: On" with a
+  footer about using the same key on other devices once Pro is on. `isPro()`
+  re-checks the stored key, so revoking a serial in `revokedSerials` turns it off.
   Never collect an email or say a spot is "reserved". When the free limit blocks
   an add, show `LIMIT_REACHED_MESSAGE`, which says how to free a slot.
 - Currency conversion uses fixed rates from `data/currencies.ts`. Any screen that

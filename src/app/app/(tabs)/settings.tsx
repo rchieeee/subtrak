@@ -22,9 +22,9 @@ import { SegmentedControl } from '../../../components/ui/SegmentedControl';
 import { usePwaInstall } from '../../../context/PwaInstallContext';
 import { useToast } from '../../../context/ToastContext';
 import { CURRENCIES } from '../../../data/currencies';
-import { POLAR_CONFIG } from '../../../config/polar';
+import { PAYMENT_CONFIG } from '../../../config/payments';
 import { FREE_ACTIVE_LIMIT, isPro } from '../../../lib/entitlements';
-import { deactivateLicenseKey, isProOnSale } from '../../../lib/polar';
+import { canEnterLicenseKey } from '../../../lib/payments';
 import { calculateDashboardTotals, formatCurrency } from '../../../lib/money';
 import { useSubscriptionStore } from '../../../store/useSubscriptionStore';
 import { useIsHydrated } from '../../../theme/motion';
@@ -64,13 +64,10 @@ export default function SettingsScreen() {
   const loadDemoData = useSubscriptionStore((s) => s.loadDemoData);
   const resetAllData = useSubscriptionStore((s) => s.resetAllData);
   const restoreSnapshot = useSubscriptionStore((s) => s.restoreSnapshot);
-  const clearProLicense = useSubscriptionStore((s) => s.clearProLicense);
 
   const [newPm, setNewPm] = useState('');
   const [proVisible, setProVisible] = useState(false);
   const [proMode, setProMode] = useState<'buy' | 'key'>('buy');
-  const [removeProVisible, setRemoveProVisible] = useState(false);
-  const [removingPro, setRemovingPro] = useState(false);
   const [currencyVisible, setCurrencyVisible] = useState(false);
   const [resetDialogVisible, setResetDialogVisible] = useState(false);
 
@@ -80,8 +77,7 @@ export default function SettingsScreen() {
   );
 
   const userIsPro = isPro(entitlement);
-  const proOnSale = isProOnSale(POLAR_CONFIG);
-  const deviceLimit = POLAR_CONFIG.activationLimit;
+  const keysAccepted = canEnterLicenseKey(PAYMENT_CONFIG);
   const canInstall =
     Platform.OS === 'web' && !isInstalled && installState !== 'native-app';
   const pmDraft = newPm.trim();
@@ -158,33 +154,6 @@ export default function SettingsScreen() {
   const openPro = (mode: 'buy' | 'key') => {
     setProMode(mode);
     setProVisible(true);
-  };
-
-  // Frees this device's place on the key so it can be used elsewhere. Pro only
-  // goes away once Polar has confirmed, so nothing claims a change that didn't happen.
-  const handleRemovePro = async () => {
-    const license = entitlement.license;
-    if (!license || removingPro) return;
-    setRemovingPro(true);
-    const result = license.activationId
-      ? await deactivateLicenseKey(license.key, license.activationId, POLAR_CONFIG)
-      : 'ok';
-    setRemovingPro(false);
-    setRemoveProVisible(false);
-    if (result === 'network') {
-      showToast({
-        message: 'Couldn’t reach Polar',
-        detail: 'Pro is still on here. Try again when you’re online.',
-        tone: 'warning',
-      });
-      return;
-    }
-    clearProLicense();
-    showToast({
-      message: 'Removed Pro from this device',
-      detail: 'Paste your key on another device to use it there.',
-      tone: 'info',
-    });
   };
 
   const handleLoadDemo = () => {
@@ -285,22 +254,9 @@ export default function SettingsScreen() {
         {userIsPro ? (
           <ListSection
             header="Plan"
-            footer={
-              entitlement.license?.activationId
-                ? `Your key works on up to ${deviceLimit} ${deviceLimit === 1 ? 'device' : 'devices'}. Removing it here frees a place for another one.`
-                : undefined
-            }
+            footer="Paste the same license key on your other devices to use Pro there too."
           >
             <ListRow icon="sparkles-outline" title="Subtrak Pro" value="On" />
-            {entitlement.license ? (
-              <ListRow
-                icon="key-outline"
-                tone="danger"
-                destructive
-                title="Remove Pro from this device"
-                onPress={() => setRemoveProVisible(true)}
-              />
-            ) : null}
           </ListSection>
         ) : (
           <ListSection header="Plan">
@@ -313,7 +269,7 @@ export default function SettingsScreen() {
               onPress={() => openPro('buy')}
               accessibilityLabel={`Free plan, ${totals.activeCount} of ${FREE_ACTIVE_LIMIT} active subscriptions. About Pro`}
             />
-            {proOnSale ? (
+            {keysAccepted ? (
               <ListRow
                 icon="key-outline"
                 tone="neutral"
@@ -465,17 +421,6 @@ export default function SettingsScreen() {
         visible={proVisible}
         initialMode={proMode}
         onClose={() => setProVisible(false)}
-      />
-
-      <AlertDialog
-        visible={removeProVisible}
-        title="Remove Pro from this device?"
-        description={`This device goes back to the free plan of ${FREE_ACTIVE_LIMIT} active subscriptions. Your subscriptions stay, and you can paste the key here again later.`}
-        confirmLabel={removingPro ? 'Removing…' : 'Remove Pro'}
-        cancelLabel="Cancel"
-        destructive
-        onConfirm={() => void handleRemovePro()}
-        onCancel={() => setRemoveProVisible(false)}
       />
 
       <CurrencyPickerSheet

@@ -1,19 +1,29 @@
 import type { AppIconName } from '../components/ui/AppIcon';
-import { POLAR_CONFIG, type PolarEnvironment } from '../config/polar';
+import { PAYMENT_CONFIG, type PaymentConfig } from '../config/payments';
 import type { Entitlement } from '../types/subscription';
-import { isProOnSale } from './polar';
+import { checkLicenseKey } from './license';
+import { isProOnSale } from './payments';
 
 export const FREE_ACTIVE_LIMIT = 10;
 
-export function isPro(
-  entitlement: Entitlement,
-  environment: PolarEnvironment = POLAR_CONFIG.environment
-): boolean {
-  if (entitlement.plan !== 'pro') return false;
-  // A key from the Polar sandbox must never unlock the live app, and back.
-  if (entitlement.license && entitlement.license.environment !== environment) return false;
-  if (!entitlement.expiresAt) return true;
-  return new Date(entitlement.expiresAt).getTime() > Date.now();
+type KeyCheckConfig = Pick<PaymentConfig, 'licensePublicKey' | 'revokedSerials'>;
+const keyChecks = new Map<string, boolean>();
+
+/**
+ * Pro needs a stored license key that still passes its signature check, so a
+ * revoked key (or a hand-edited "pro" in storage) stops working. Results are
+ * cached because this runs on every render that gates a feature.
+ */
+export function isPro(entitlement: Entitlement, config: KeyCheckConfig = PAYMENT_CONFIG): boolean {
+  if (entitlement.plan !== 'pro' || !entitlement.license) return false;
+  if (entitlement.expiresAt && new Date(entitlement.expiresAt).getTime() <= Date.now()) return false;
+  const cacheKey = `${config.licensePublicKey}|${config.revokedSerials.join(',')}|${entitlement.license.key}`;
+  let ok = keyChecks.get(cacheKey);
+  if (ok === undefined) {
+    ok = checkLicenseKey(entitlement.license.key, config.licensePublicKey, config.revokedSerials).ok;
+    keyChecks.set(cacheKey, ok);
+  }
+  return ok;
 }
 
 export function canAddActiveSubscription(
@@ -31,37 +41,13 @@ export function getLimitReachedMessage(proOnSale: boolean): string {
     : `The free plan tracks up to ${FREE_ACTIVE_LIMIT} active subscriptions, and Pro isn’t available yet. To add another, mark one you no longer pay for as cancelled.`;
 }
 
-export const LIMIT_REACHED_MESSAGE = getLimitReachedMessage(isProOnSale(POLAR_CONFIG));
+export const LIMIT_REACHED_MESSAGE = getLimitReachedMessage(isProOnSale(PAYMENT_CONFIG));
 
 export interface ProFeatureItem {
   id: string;
   title: string;
   description: string;
   icon: AppIconName;
-}
-
-/**
- * What buying Pro gives today. Only list things the app actually does once a
- * key is active; planned ideas never appear on the purchase sheet.
- */
-export function getProIncluded(activationLimit: number): ProFeatureItem[] {
-  return [
-    {
-      id: 'unlimited',
-      title: `More than ${FREE_ACTIVE_LIMIT} subscriptions`,
-      description: 'Track every plan you pay for, with no limit.',
-      icon: 'infinite-outline',
-    },
-    {
-      id: 'devices',
-      title: activationLimit === 1 ? 'One device' : `Up to ${activationLimit} devices`,
-      description:
-        activationLimit === 1
-          ? 'Move it to another device whenever you like.'
-          : 'One payment covers your phone and your computer. You can move it later.',
-      icon: 'apps-outline',
-    },
-  ];
 }
 
 /**

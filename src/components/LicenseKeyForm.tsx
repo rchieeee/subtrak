@@ -1,100 +1,59 @@
 import React, { useState } from 'react';
-import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { POLAR_CONFIG } from '../config/polar';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { PAYMENT_CONFIG } from '../config/payments';
 import { useToast } from '../context/ToastContext';
-import { tapFeedback } from '../lib/haptics';
-import {
-  activateLicenseKey,
-  getCustomerPortalUrl,
-  normalizeLicenseKey,
-  type ActivationError,
-} from '../lib/polar';
+import { successFeedback } from '../lib/haptics';
+import { checkLicenseKey, normalizeLicenseKey } from '../lib/license';
 import { useSubscriptionStore } from '../store/useSubscriptionStore';
 import { FONT_SANS, RADIUS, useTheme } from '../theme/theme';
 import { Button } from './ui/Button';
 
-/** Shown in Polar's customer portal next to each device the key is used on. */
-function getDeviceLabel(): string {
-  if (Platform.OS === 'ios') return 'Subtrak on iPhone or iPad';
-  if (Platform.OS === 'android') return 'Subtrak on Android';
-  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
-  const device = /iPhone/.test(ua)
-    ? 'iPhone'
-    : /iPad/.test(ua)
-    ? 'iPad'
-    : /Android/.test(ua)
-    ? 'Android'
-    : /Mac/.test(ua)
-    ? 'Mac'
-    : /Windows/.test(ua)
-    ? 'Windows PC'
-    : 'a browser';
-  return `Subtrak web on ${device}`;
-}
+type KeyError = 'malformed' | 'invalid' | 'revoked';
 
-function errorText(error: ActivationError, limit: number): string {
-  switch (error) {
-    case 'not_found':
-      return 'That key wasn’t found. Copy it again from the customer portal.';
-    case 'limit_reached':
-      return `This key is already on ${limit} ${limit === 1 ? 'device' : 'devices'}. Remove it from one of them, in Subtrak’s Settings there or in the customer portal, then try again.`;
-    case 'not_permitted':
-      return 'This key no longer works. It may have been refunded or turned off.';
-    case 'network':
-      return 'Couldn’t reach Polar. Check your connection and try again.';
-    default:
-      return 'Something went wrong on Polar’s side. Try again in a minute.';
-  }
-}
+const ERROR_TEXT: Record<KeyError, string> = {
+  malformed: 'That isn’t a whole key. Copy everything from SUBTRAK- to the end.',
+  invalid: 'That key isn’t valid. Copy it again from the message you got.',
+  revoked: 'This key has been turned off. Message us if you think that’s a mistake.',
+};
 
-/** Where to find the key; shown above the field unless the screen already says it. */
-export const LICENSE_KEY_HELP =
-  'Your key is in Polar’s customer portal. Sign in there with the email you paid with.';
-
+/**
+ * Takes a license key and turns Pro on. The check runs on the device
+ * (lib/license.ts), so it works offline and never sends the key anywhere.
+ */
 export function LicenseKeyForm({
   onActivated,
   insetFill,
-  showHelp = true,
 }: {
   onActivated?: () => void;
   /** Field fill: pass the sheet's inset color when shown inside a sheet. */
   insetFill?: string;
-  showHelp?: boolean;
 }) {
   const { colors } = useTheme();
   const { showToast } = useToast();
   const activateProLicense = useSubscriptionStore((s) => s.activateProLicense);
-
   const [key, setKey] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<ActivationError | null>(null);
+  const [error, setError] = useState<KeyError | null>(null);
 
-  const portalUrl = getCustomerPortalUrl(POLAR_CONFIG);
-  const cleaned = normalizeLicenseKey(key);
-  const fieldFill = insetFill ?? colors.surface;
+  const hasText = key.trim().length > 0;
 
-  const submit = async () => {
-    if (!cleaned || busy) return;
-    setBusy(true);
-    setError(null);
-    const result = await activateLicenseKey(cleaned, getDeviceLabel(), POLAR_CONFIG);
-    setBusy(false);
+  const submit = () => {
+    if (!hasText) return;
+    const result = checkLicenseKey(
+      key,
+      PAYMENT_CONFIG.licensePublicKey,
+      PAYMENT_CONFIG.revokedSerials
+    );
     if (!result.ok) {
-      setError(result.error);
+      setError(result.reason);
       return;
     }
-    const now = new Date().toISOString();
-    activateProLicense(
-      {
-        key: cleaned,
-        activationId: result.activationId,
-        environment: POLAR_CONFIG.environment,
-        activatedAt: now,
-        lastCheckedAt: now,
-      },
-      result.expiresAt
-    );
-    tapFeedback();
+    activateProLicense({
+      key: normalizeLicenseKey(key),
+      serial: result.serial,
+      tier: result.tier,
+      activatedAt: new Date().toISOString(),
+    });
+    successFeedback();
     showToast({
       message: 'Subtrak Pro is on',
       detail: 'You can now track more than 10 subscriptions.',
@@ -106,45 +65,24 @@ export function LicenseKeyForm({
 
   return (
     <View style={styles.wrap}>
-      {showHelp ? (
-        <Text style={[styles.help, { color: colors.textSecondary }]}>{LICENSE_KEY_HELP}</Text>
-      ) : null}
-      {portalUrl ? (
-        <Pressable
-          onPress={() => void Linking.openURL(portalUrl)}
-          accessibilityRole="link"
-          accessibilityHint="Opens Polar in your browser"
-          style={({ pressed }) => [styles.portalLink, { opacity: pressed ? 0.5 : 1 }]}
-        >
-          <Text style={[styles.portalText, { color: colors.accent }]}>
-            Open customer portal
-          </Text>
-        </Pressable>
-      ) : null}
-
       <TextInput
         value={key}
         onChangeText={(text) => {
           setKey(text);
           if (error) setError(null);
         }}
-        onSubmitEditing={() => void submit()}
-        placeholder="Paste your license key"
+        placeholder="SUBTRAK-…"
         placeholderTextColor={colors.textMuted}
-        autoCapitalize="none"
+        multiline
+        autoCapitalize="characters"
         autoCorrect={false}
         spellCheck={false}
         autoComplete="off"
+        blurOnSubmit
+        onSubmitEditing={submit}
         returnKeyType="done"
-        editable={!busy}
         accessibilityLabel="License key"
-        style={[
-          styles.input,
-          {
-            backgroundColor: fieldFill,
-            color: colors.text,
-          },
-        ]}
+        style={[styles.input, { backgroundColor: insetFill ?? colors.surface, color: colors.text }]}
       />
       {error ? (
         <Text
@@ -152,17 +90,16 @@ export function LicenseKeyForm({
           accessibilityRole="alert"
           style={[styles.error, { color: colors.danger }]}
         >
-          {errorText(error, POLAR_CONFIG.activationLimit)}
+          {ERROR_TEXT[error]}
         </Text>
       ) : null}
-
       <Button
-        label={busy ? 'Checking…' : 'Turn on Pro'}
+        label="Turn on Pro"
         variant="primary"
         size="lg"
         fullWidth
-        disabled={!cleaned || busy}
-        onPress={() => void submit()}
+        disabled={!hasText}
+        onPress={submit}
       />
     </View>
   );
@@ -172,26 +109,16 @@ const styles = StyleSheet.create({
   wrap: {
     gap: 10,
   },
-  help: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontFamily: FONT_SANS,
-  },
-  portalLink: {
-    alignSelf: 'flex-start',
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  portalText: {
-    fontSize: 17,
-    fontFamily: FONT_SANS,
-  },
   input: {
-    height: 48,
+    minHeight: 88,
     borderRadius: RADIUS.control,
     paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 12,
     fontSize: 17,
+    lineHeight: 22,
     fontFamily: FONT_SANS,
+    textAlignVertical: 'top',
   },
   error: {
     fontSize: 15,

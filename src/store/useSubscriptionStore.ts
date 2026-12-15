@@ -126,11 +126,10 @@ interface SubscriptionState {
   removePaymentMethod: (label: string) => void;
   dismissInstallNudge: () => void;
   completeOnboarding: () => void;
-  /** Pro unlocked by a Polar license key on this device. */
-  activateProLicense: (license: ProLicense, expiresAt: string | null) => void;
-  /** Back to the free plan (key removed from this device, refunded or revoked). */
+  /** Pro unlocked by a license key on this device (checked in lib/entitlements). */
+  activateProLicense: (license: ProLicense) => void;
+  /** Back to the free plan on this device. */
   clearProLicense: () => void;
-  markLicenseChecked: (checkedAt: string) => void;
   loadDemoData: () => void;
   resetAllData: () => void;
   restoreSnapshot: (snapshot: {
@@ -551,22 +550,11 @@ export const useSubscriptionStore = create<SubscriptionState>()(
 
       completeOnboarding: () => set({ hasCompletedOnboarding: true }),
 
-      activateProLicense: (license, expiresAt) =>
-        set({ entitlement: { plan: 'pro', expiresAt, license } }),
+      activateProLicense: (license) =>
+        set({ entitlement: { plan: 'pro', expiresAt: null, license } }),
 
       clearProLicense: () => set({ entitlement: { plan: 'free', expiresAt: null } }),
 
-      markLicenseChecked: (checkedAt) =>
-        set((state) =>
-          state.entitlement.license
-            ? {
-                entitlement: {
-                  ...state.entitlement,
-                  license: { ...state.entitlement.license, lastCheckedAt: checkedAt },
-                },
-              }
-            : {}
-        ),
 
       loadDemoData: () => {
         set({

@@ -32,9 +32,9 @@ import { HairlineDivider } from '../components/ui/Surface';
 import { usePwaInstall } from '../context/PwaInstallContext';
 import { QUICK_CURRENCIES } from '../data/currencies';
 import { SERVICE_TEMPLATES } from '../data/templates';
-import { POLAR_CONFIG } from '../config/polar';
+import { PAYMENT_CONFIG } from '../config/payments';
 import { FREE_ACTIVE_LIMIT } from '../lib/entitlements';
-import { getPriceInWords } from '../lib/polar';
+import { getPriceInWords } from '../lib/payments';
 import { tapFeedback } from '../lib/haptics';
 import {
   calculateDashboardTotals,
@@ -132,7 +132,7 @@ const PRIVACY: { icon: AppIconName; title: string; body: string }[] = [
 const POKE_MS = 3200;
 
 /** Null while Pro is not on sale; then e.g. "$4.99, paid once". */
-const PRO_PRICE = getPriceInWords(POLAR_CONFIG);
+const PRO_PRICE = getPriceInWords(PAYMENT_CONFIG);
 
 const emptySubscribe = () => () => {};
 

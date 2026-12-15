@@ -1,21 +1,17 @@
 import React, { useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { POLAR_CONFIG } from '../config/polar';
-import {
-  FREE_ACTIVE_LIMIT,
-  getProIncluded,
-  isPro,
-  PRO_FEATURES,
-  type ProFeatureItem,
-} from '../lib/entitlements';
-import { getBillingNote, getBuyLabel, isProOnSale } from '../lib/polar';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PAYMENT_CONFIG } from '../config/payments';
+import { FREE_ACTIVE_LIMIT, isPro, PRO_FEATURES } from '../lib/entitlements';
+import { isProOnSale } from '../lib/payments';
 import { useSubscriptionStore } from '../store/useSubscriptionStore';
 import { FONT_SANS, RADIUS, useTheme } from '../theme/theme';
-import { LICENSE_KEY_HELP, LicenseKeyForm } from './LicenseKeyForm';
+import { LicenseKeyForm } from './LicenseKeyForm';
 import { AnimatedModalShell } from './ui/AnimatedModalShell';
 import { AppIcon } from './ui/AppIcon';
 import { Button } from './ui/Button';
 import { HairlineDivider } from './ui/Surface';
+
+const GCASH_QR = require('../../assets/payments/gcash-qr.png');
 
 interface ProPreviewModalProps {
   visible: boolean;
@@ -26,14 +22,14 @@ interface ProPreviewModalProps {
 }
 
 /**
- * The one place Pro is explained.
+ * The one place Pro is explained and sold.
  *
- * - Not on sale (Polar values empty): says so and lists what is planned.
- * - On sale: lists only what Pro does today, the price from config, and a
- *   button that opens Polar's checkout. Buyers then paste their key here.
+ * - Not on sale (config/payments.ts incomplete): says so, lists planned ideas.
+ * - On sale: the price, the GCash QR, where to send the receipt, and a key form.
+ *   Keys are made by hand (scripts/license.mjs) and checked on the device.
  * - Already Pro: says so.
  *
- * It never collects an email; there is no server to send one to.
+ * It never collects an email or anything else; there is no server.
  */
 export function ProPreviewModal({
   visible,
@@ -42,11 +38,13 @@ export function ProPreviewModal({
   initialMode = 'buy',
 }: ProPreviewModalProps) {
   const { colors, isDark } = useTheme();
-  // The sheet itself sits on surfaceElevated in dark mode, so inset fills step up once.
+  // The sheet sits on surfaceElevated in dark mode, so inset fills step up once.
   const insetFill = isDark ? colors.surfaceStrong : colors.surfaceSubtle;
   const entitlement = useSubscriptionStore((s) => s.entitlement);
   const userIsPro = isPro(entitlement);
-  const onSale = isProOnSale(POLAR_CONFIG);
+  const onSale = isProOnSale(PAYMENT_CONFIG);
+  const price = PAYMENT_CONFIG.priceLabel.trim();
+  const channel = PAYMENT_CONFIG.receiptChannel.trim();
 
   // Where the person moved to inside the sheet; null means "as opened".
   const [movedTo, setMovedTo] = useState<'buy' | 'key' | null>(null);
@@ -67,20 +65,15 @@ export function ProPreviewModal({
       `Pro isn’t available yet. Until it is, the free plan tracks up to ${FREE_ACTIVE_LIMIT} active subscriptions.`;
   } else if (mode === 'key') {
     title = 'Enter license key';
-    subtitle = LICENSE_KEY_HELP;
+    subtitle = 'Paste the key you got after paying. Use the same key on all your devices.';
   } else {
-    subtitle =
-      reason ||
-      `The free plan tracks up to ${FREE_ACTIVE_LIMIT} active subscriptions. Pro removes the limit.`;
+    subtitle = reason
+      ? `${reason} Pro is ${price}, paid once.`
+      : `Pro removes the ${FREE_ACTIVE_LIMIT}-subscription limit on all your devices. ${price}, paid once.`;
   }
 
   return (
-    <AnimatedModalShell
-      visible={visible}
-      onClose={close}
-      dismissLabel="Close"
-      cardStyle={styles.card}
-    >
+    <AnimatedModalShell visible={visible} onClose={close} dismissLabel="Close" cardStyle={styles.card}>
       <View style={styles.header}>
         <View style={styles.headerMeta}>
           <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
@@ -107,78 +100,106 @@ export function ProPreviewModal({
       ) : !onSale ? (
         <>
           <ScrollView showsVerticalScrollIndicator={false} style={styles.scroll}>
-            <FeatureList header="Planned for Pro" items={PRO_FEATURES} fill={insetFill} />
+            <Text style={[styles.listHeader, { color: colors.textSecondary }]}>Planned for Pro</Text>
+            <View style={[styles.list, { backgroundColor: insetFill }]}>
+              {PRO_FEATURES.map((feat, idx) => (
+                <React.Fragment key={feat.id}>
+                  {idx > 0 ? <HairlineDivider insetLeft={48} /> : null}
+                  <View style={styles.row}>
+                    <View style={styles.rowIcon}>
+                      <AppIcon name={feat.icon} size={20} color={colors.textSecondary} />
+                    </View>
+                    <View style={styles.rowText}>
+                      <Text style={[styles.rowTitle, { color: colors.text }]}>{feat.title}</Text>
+                      <Text style={[styles.rowBody, { color: colors.textSecondary }]}>
+                        {feat.description}
+                      </Text>
+                    </View>
+                  </View>
+                </React.Fragment>
+              ))}
+            </View>
           </ScrollView>
           <Button label="Done" variant="secondary" size="lg" fullWidth onPress={close} />
         </>
       ) : mode === 'key' ? (
         <>
-          <LicenseKeyForm insetFill={insetFill} showHelp={false} onActivated={close} />
+          <LicenseKeyForm insetFill={insetFill} onActivated={close} />
           {initialMode === 'buy' ? (
-            <TextButton label="Back to Pro" onPress={() => setMovedTo('buy')} />
+            <TextButton label="Back to paying" onPress={() => setMovedTo('buy')} />
           ) : null}
         </>
       ) : (
-        <>
-          <ScrollView showsVerticalScrollIndicator={false} style={styles.scroll}>
-            <FeatureList
-              header="Included"
-              items={getProIncluded(POLAR_CONFIG.activationLimit)}
-              fill={insetFill}
-            />
-          </ScrollView>
-          <View style={styles.buyBlock}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          style={styles.scroll}
+          contentContainerStyle={styles.buyContent}
+        >
+          <Step number={1} title={`Pay ${price} with QR Ph`}>
+            <View style={styles.qrCard}>
+              <Image
+                source={GCASH_QR}
+                style={styles.qr}
+                resizeMode="contain"
+                accessibilityLabel={`GCash QR code for ${PAYMENT_CONFIG.payeeName}`}
+              />
+            </View>
+            <Text style={[styles.stepBody, { color: colors.textSecondary }]}>
+              Scan with GCash, Maya or your bank app. On this phone? Take a screenshot, then
+              upload it in your app’s QR scanner. The payee shows as {PAYMENT_CONFIG.payeeName}
+            </Text>
+          </Step>
+
+          <Step number={2} title="Send your receipt">
+            <Text style={[styles.stepBody, { color: colors.textSecondary }]}>
+              Include the reference number. Your license key comes back to you there.
+            </Text>
             <Button
-              label={getBuyLabel(POLAR_CONFIG)}
+              label={channel ? `Send receipt on ${channel}` : 'Send receipt'}
               variant="primary"
               size="lg"
               fullWidth
-              accessibilityLabel={`${getBuyLabel(POLAR_CONFIG)}. Opens Polar checkout.`}
-              onPress={() => void Linking.openURL(POLAR_CONFIG.checkoutUrl)}
+              onPress={() => void Linking.openURL(PAYMENT_CONFIG.receiptUrl)}
             />
-            <Text style={[styles.fine, { color: colors.textSecondary }]}>
-              {getBillingNote(POLAR_CONFIG)} Polar handles the payment and any sales tax.
-            </Text>
-          </View>
-          <TextButton label="I already have a key" onPress={() => setMovedTo('key')} />
-        </>
+          </Step>
+
+          <Step number={3} title="Paste your key">
+            <Button
+              label="Enter license key"
+              variant="secondary"
+              size="lg"
+              fullWidth
+              onPress={() => setMovedTo('key')}
+            />
+          </Step>
+
+          <Text style={[styles.fine, { color: colors.textSecondary }]}>
+            Paid once. It isn’t a subscription.
+          </Text>
+        </ScrollView>
       )}
     </AnimatedModalShell>
   );
 }
 
-function FeatureList({
-  header,
-  items,
-  fill,
+function Step({
+  number,
+  title,
+  children,
 }: {
-  header: string;
-  items: ProFeatureItem[];
-  fill: string;
+  number: number;
+  title: string;
+  children: React.ReactNode;
 }) {
   const { colors } = useTheme();
   return (
-    <>
-      <Text style={[styles.listHeader, { color: colors.textSecondary }]}>{header}</Text>
-      <View style={[styles.list, { backgroundColor: fill }]}>
-        {items.map((feat, idx) => (
-          <React.Fragment key={feat.id}>
-            {idx > 0 ? <HairlineDivider insetLeft={48} /> : null}
-            <View style={styles.row}>
-              <View style={styles.rowIcon}>
-                <AppIcon name={feat.icon} size={20} color={colors.textSecondary} />
-              </View>
-              <View style={styles.rowText}>
-                <Text style={[styles.rowTitle, { color: colors.text }]}>{feat.title}</Text>
-                <Text style={[styles.rowBody, { color: colors.textSecondary }]}>
-                  {feat.description}
-                </Text>
-              </View>
-            </View>
-          </React.Fragment>
-        ))}
-      </View>
-    </>
+    <View style={styles.step}>
+      <Text accessibilityRole="header" style={[styles.stepTitle, { color: colors.text }]}>
+        <Text style={{ color: colors.accent }}>{number}. </Text>
+        {title}
+      </Text>
+      {children}
+    </View>
   );
 }
 
@@ -230,6 +251,34 @@ const styles = StyleSheet.create({
   scroll: {
     flexGrow: 0,
   },
+  buyContent: {
+    gap: 22,
+  },
+  step: {
+    gap: 10,
+  },
+  stepTitle: {
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: '600',
+    fontFamily: FONT_SANS,
+  },
+  stepBody: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontFamily: FONT_SANS,
+  },
+  // QR codes need a white ground and a quiet zone in both themes to scan.
+  qrCard: {
+    alignSelf: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: RADIUS.outer,
+    padding: 8,
+  },
+  qr: {
+    width: 208,
+    height: 208,
+  },
   listHeader: {
     fontSize: 13,
     lineHeight: 18,
@@ -268,9 +317,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     fontFamily: FONT_SANS,
-  },
-  buyBlock: {
-    gap: 8,
   },
   fine: {
     fontSize: 13,

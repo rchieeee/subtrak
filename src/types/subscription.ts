@@ -93,20 +93,18 @@ export interface CategoryMeta {
 export type EntitlementPlan = 'free' | 'pro';
 
 export interface ProLicense {
-  /** The Polar license key as the buyer pasted it (whitespace removed). */
+  /** The license key, normalized (see lib/license.ts). Re-checked on every read. */
   key: string;
-  /** This device's activation, or null when the key has no device limit. */
-  activationId: string | null;
-  /** Which Polar account issued it; sandbox keys never unlock a live build. */
-  environment: 'sandbox' | 'production';
+  /** The key's serial, e.g. "1A2B3C4D". */
+  serial: string;
+  tier: 'plus' | 'pro';
   activatedAt: string;
-  lastCheckedAt: string;
 }
 
 export interface Entitlement {
   plan: EntitlementPlan;
   expiresAt: string | null;
-  /** Present when Pro came from a Polar license key. */
+  /** Present when Pro came from a license key. */
   license?: ProLicense;
 }
 
