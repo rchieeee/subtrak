@@ -12,6 +12,7 @@ import type {
   CategoryId,
   CurrencyCode,
   Entitlement,
+  ProLicense,
   ServiceTemplate,
   Subscription,
   ThemePreference,
@@ -125,6 +126,11 @@ interface SubscriptionState {
   removePaymentMethod: (label: string) => void;
   dismissInstallNudge: () => void;
   completeOnboarding: () => void;
+  /** Pro unlocked by a Polar license key on this device. */
+  activateProLicense: (license: ProLicense, expiresAt: string | null) => void;
+  /** Back to the free plan (key removed from this device, refunded or revoked). */
+  clearProLicense: () => void;
+  markLicenseChecked: (checkedAt: string) => void;
   loadDemoData: () => void;
   resetAllData: () => void;
   restoreSnapshot: (snapshot: {
@@ -544,6 +550,23 @@ export const useSubscriptionStore = create<SubscriptionState>()(
       dismissInstallNudge: () => set({ installNudgeDismissed: true }),
 
       completeOnboarding: () => set({ hasCompletedOnboarding: true }),
+
+      activateProLicense: (license, expiresAt) =>
+        set({ entitlement: { plan: 'pro', expiresAt, license } }),
+
+      clearProLicense: () => set({ entitlement: { plan: 'free', expiresAt: null } }),
+
+      markLicenseChecked: (checkedAt) =>
+        set((state) =>
+          state.entitlement.license
+            ? {
+                entitlement: {
+                  ...state.entitlement,
+                  license: { ...state.entitlement.license, lastCheckedAt: checkedAt },
+                },
+              }
+            : {}
+        ),
 
       loadDemoData: () => {
         set({

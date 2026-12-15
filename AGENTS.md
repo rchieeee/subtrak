@@ -72,7 +72,7 @@ You are working on **Subtrak**, a privacy-first subscription tracker (Expo SDK 5
 - For charge dates and trials, use `getEffectiveChargeDate`, `isTrialActive` and `isTrialEndOccurrence`. Never re-derive trial logic inline.
 - Use `goBackOr()` instead of `router.back()`.
 - A feature that is missing on a platform must say so. Never show a success state for something that didn't happen.
-- Pro is not on sale and there is no server. Never collect emails, take "reservations" or quote prices; list Pro features as planned (see `DESIGN.md`).
+- Pro is sold through Polar (polar.sh) and there is no server. Pro is on sale only when `src/config/polar.ts` has an Organization ID and checkout link; until then the app says Pro isn't available. A price appears only from that file's `priceLabel`, which must match Polar. The purchase sheet lists only what Pro does today (`getProIncluded`), never planned features. Never put a Polar access token in the app or ask for one; license keys are checked through Polar's public customer-portal endpoints (`lib/polar.ts`). Never collect emails or take "reservations".
 - Dates are picked with `DateField`, never typed.
 
 ### Dependencies and agent skills

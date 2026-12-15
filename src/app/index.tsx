@@ -32,7 +32,9 @@ import { HairlineDivider } from '../components/ui/Surface';
 import { usePwaInstall } from '../context/PwaInstallContext';
 import { QUICK_CURRENCIES } from '../data/currencies';
 import { SERVICE_TEMPLATES } from '../data/templates';
+import { POLAR_CONFIG } from '../config/polar';
 import { FREE_ACTIVE_LIMIT } from '../lib/entitlements';
+import { getPriceInWords } from '../lib/polar';
 import { tapFeedback } from '../lib/haptics';
 import {
   calculateDashboardTotals,
@@ -128,6 +130,9 @@ const PRIVACY: { icon: AppIconName; title: string; body: string }[] = [
 ];
 
 const POKE_MS = 3200;
+
+/** Null while Pro is not on sale; then e.g. "$4.99, paid once". */
+const PRO_PRICE = getPriceInWords(POLAR_CONFIG);
 
 const emptySubscribe = () => () => {};
 
@@ -597,6 +602,7 @@ export default function LandingPage() {
             <Text style={[styles.closingBody, { color: colors.textSecondary }]}>
               Open it in your browser and add your first one. It takes about a
               minute.
+              {PRO_PRICE ? ` Need more? Pro is ${PRO_PRICE}.` : ''}
             </Text>
             <View style={[styles.ctaRow, styles.ctaLeft, !isWide && styles.ctaColumn]}>
               <Button

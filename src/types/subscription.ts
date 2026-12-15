@@ -92,9 +92,22 @@ export interface CategoryMeta {
 
 export type EntitlementPlan = 'free' | 'pro';
 
+export interface ProLicense {
+  /** The Polar license key as the buyer pasted it (whitespace removed). */
+  key: string;
+  /** This device's activation, or null when the key has no device limit. */
+  activationId: string | null;
+  /** Which Polar account issued it; sandbox keys never unlock a live build. */
+  environment: 'sandbox' | 'production';
+  activatedAt: string;
+  lastCheckedAt: string;
+}
+
 export interface Entitlement {
   plan: EntitlementPlan;
   expiresAt: string | null;
+  /** Present when Pro came from a Polar license key. */
+  license?: ProLicense;
 }
 
 export interface WaitlistEntry {

@@ -1,5 +1,5 @@
 ---
-version: 4.2
+version: 4.3
 name: Subtrak
 description: Apple-native design system. System font, iOS semantic colors, grouped inset lists, one green brand tint, honest copy, and Trak the cat.
 colors:
@@ -164,8 +164,9 @@ next, and flags free trials before they turn into bills."
    real UI built from real components (`components/landing/LandingVisuals`),
    alternating sides on wide screens. Sample dates come from the visitor's
    clock, never the build's. Every line must be true of the app today.
-4. "Private by design", then a closing line with the free limit. Wide screens add
-   a QR code to open Subtrak on a phone.
+4. "Private by design", then a closing line with the free limit, plus Pro's price
+   in words (`getPriceInWords`) once Pro is on sale. Wide screens add a QR code
+   to open Subtrak on a phone.
 
 Nothing fades in on scroll; the hero's entrance is the page's one moment.
 
@@ -231,9 +232,20 @@ plain words: "ChatGPT Plus trial ends in 2 days, then bills $20.00."
   .json file on web and open the share sheet on phones; the toast only confirms a
   share that happened.
 - Calendar data comes from `getMonthCharges()` in `lib/calendarInsights.ts`.
-- Pro is not on sale. `ProPreviewModal` lists `PRO_FEATURES` as planned, and only
-  things the free app does not already do. Never collect an email or say a spot is
-  "reserved" without a server that receives it. When the free limit blocks an
-  add, show `LIMIT_REACHED_MESSAGE`, which says how to free a slot.
+- Pro is sold through Polar, set in `config/polar.ts` (public values only, never
+  an access token). `isProOnSale()` decides which `ProPreviewModal` shows:
+  - Not on sale: `PRO_FEATURES` labelled "Planned for Pro", and a Done button.
+  - On sale: "Included" from `getProIncluded()` (only what Pro does today), one
+    primary button from `getBuyLabel()` that opens the checkout link, the
+    `getBillingNote()` line, and "I already have a key".
+  - Key entry is `LicenseKeyForm`: link to Polar's customer portal, one field,
+    "Turn on Pro", and a plain error under the field for each failure.
+  Settings shows "Enter license key" while free and on sale, and "Remove Pro from
+  this device" once Pro is on; Pro only goes away after Polar confirms.
+  `/app/pro` is where Polar sends buyers after checkout. `useLicenseRecheck`
+  re-checks the key weekly; being offline never turns Pro off. A sandbox key never
+  unlocks a production build (`isPro` compares environments).
+  Never collect an email or say a spot is "reserved". When the free limit blocks
+  an add, show `LIMIT_REACHED_MESSAGE`, which says how to free a slot.
 - Currency conversion uses fixed rates from `data/currencies.ts`. Any screen that
   converts must not imply live rates.
