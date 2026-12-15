@@ -13,24 +13,23 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProPreviewModal } from '../../../components/ProPreviewModal';
 import { ServiceBadge } from '../../../components/ServiceBadge';
+import { AddCircleButton } from '../../../components/ui/AddCircleButton';
 import { AppIcon } from '../../../components/ui/AppIcon';
-import { Button } from '../../../components/ui/Button';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { SegmentedControl } from '../../../components/ui/SegmentedControl';
 import { HairlineDivider } from '../../../components/ui/Surface';
 import { CATEGORY_LIST } from '../../../data/categories';
+import { SERVICE_TEMPLATES } from '../../../data/templates';
 import {
   canAddActiveSubscription,
-  FREE_ACTIVE_LIMIT,
-  isPro,
   LIMIT_REACHED_MESSAGE,
 } from '../../../lib/entitlements';
-import { formatSlotCapacity } from '../../../lib/rollingMath';
 import {
   convertCurrency,
   formatCountdownLabel,
   formatCurrency,
   formatCycleLabel,
+  formatFriendlyDate,
   getDaysUntil,
   getEffectiveChargeDate,
   isTrialActive,
@@ -39,17 +38,45 @@ import {
 import { useSubscriptionStore } from '../../../store/useSubscriptionStore';
 import { useIsHydrated, useReducedMotion } from '../../../theme/motion';
 import {
-  FONT_NUMERIC,
   FONT_SANS,
   getCardElevation,
   RADIUS,
   TABULAR_NUMS,
+  TYPE_RULES,
   useTheme,
 } from '../../../theme/theme';
-import type { CategoryId } from '../../../types/subscription';
+import type {
+  CategoryId,
+  CurrencyCode,
+  Subscription,
+} from '../../../types/subscription';
 
 type StatusFilter = 'active' | 'trials' | 'cancelled';
 type SortMode = 'soonest' | 'price' | 'name';
+
+const SORT_LABEL: Record<SortMode, string> = {
+  soonest: 'Soonest',
+  price: 'Price',
+  name: 'Name',
+};
+const SORT_A11Y: Record<SortMode, string> = {
+  soonest: 'next charge, soonest first',
+  price: 'monthly price, highest first',
+  name: 'name, A to Z',
+};
+const NEXT_SORT: Record<SortMode, SortMode> = {
+  soonest: 'price',
+  price: 'name',
+  name: 'soonest',
+};
+
+function monthlyIn(sub: Subscription, currency: CurrencyCode): number {
+  return normalizeToMonthly(
+    convertCurrency(sub.amount, sub.currency, currency),
+    sub.cycleUnit,
+    sub.cycleCount
+  );
+}
 
 export default function SubscriptionsScreen() {
   const { colors, isDark } = useTheme();
@@ -64,14 +91,9 @@ export default function SubscriptionsScreen() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('active');
-  const [categoryFilter, setCategoryFilter] = useState<CategoryId | 'all'>(
-    'all'
-  );
+  const [categoryFilter, setCategoryFilter] = useState<CategoryId | 'all'>('all');
   const [sortMode, setSortMode] = useState<SortMode>('soonest');
   const [proModalVisible, setProModalVisible] = useState(false);
-  const [hoveredRowId, setHoveredRowId] = useState<string | null>(null);
-  const [hoveredChipId, setHoveredChipId] = useState<string | null>(null);
-  const [sortHovered, setSortHovered] = useState(false);
 
   const statusCounts = useMemo(() => {
     let active = 0;
@@ -87,568 +109,310 @@ export default function SubscriptionsScreen() {
     }
     return { active, trials, cancelled };
   }, [subscriptions]);
-  const activeCount = statusCounts.active;
+
+  // Only offer the categories the person actually has.
+  const usedCategories = useMemo(() => {
+    const used = new Set(subscriptions.map((s) => s.categoryId));
+    return CATEGORY_LIST.filter((c) => used.has(c.id));
+  }, [subscriptions]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-
     const list = subscriptions.filter((sub) => {
       if (statusFilter === 'active' && sub.status !== 'active') return false;
-      if (
-        statusFilter === 'trials' &&
-        !isTrialActive(sub)
-      ) {
-        return false;
-      }
-      if (statusFilter === 'cancelled' && sub.status !== 'cancelled') {
-        return false;
-      }
-      if (categoryFilter !== 'all' && sub.categoryId !== categoryFilter) {
-        return false;
-      }
+      if (statusFilter === 'trials' && !isTrialActive(sub)) return false;
+      if (statusFilter === 'cancelled' && sub.status !== 'cancelled') return false;
+      if (categoryFilter !== 'all' && sub.categoryId !== categoryFilter) return false;
       if (q && !sub.name.toLowerCase().includes(q)) return false;
       return true;
     });
-
     return list.sort((a, b) => {
       if (sortMode === 'name') return a.name.localeCompare(b.name);
-      if (sortMode === 'price') {
-        const aMo = normalizeToMonthly(
-          convertCurrency(a.amount, a.currency, homeCurrency),
-          a.cycleUnit,
-          a.cycleCount
-        );
-        const bMo = normalizeToMonthly(
-          convertCurrency(b.amount, b.currency, homeCurrency),
-          b.cycleUnit,
-          b.cycleCount
-        );
-        return bMo - aMo;
-      }
+      if (sortMode === 'price') return monthlyIn(b, homeCurrency) - monthlyIn(a, homeCurrency);
       return getEffectiveChargeDate(a).localeCompare(getEffectiveChargeDate(b));
     });
-  }, [
-    subscriptions,
-    search,
-    statusFilter,
-    categoryFilter,
-    sortMode,
-    homeCurrency,
-  ]);
+  }, [subscriptions, search, statusFilter, categoryFilter, sortMode, homeCurrency]);
 
   const filteredMonthlyTotal = useMemo(
-    () =>
-      filtered.reduce((sum, sub) => {
-        const converted = convertCurrency(
-          sub.amount,
-          sub.currency,
-          homeCurrency
-        );
-        return (
-          sum + normalizeToMonthly(converted, sub.cycleUnit, sub.cycleCount)
-        );
-      }, 0),
+    () => filtered.reduce((sum, sub) => sum + monthlyIn(sub, homeCurrency), 0),
     [filtered, homeCurrency]
   );
 
   const handleAddPress = () => {
-    if (!canAddActiveSubscription(activeCount, entitlement)) {
+    if (!canAddActiveSubscription(statusCounts.active, entitlement)) {
       setProModalVisible(true);
       return;
     }
     router.push('/app/add');
   };
 
-  const userIsPro = isPro(entitlement);
-  const capacity = formatSlotCapacity(activeCount, FREE_ACTIVE_LIMIT);
-  const hasActiveFilter =
-    search.trim().length > 0 || categoryFilter !== 'all';
-
+  const hasActiveFilter = search.trim().length > 0 || categoryFilter !== 'all';
   const clearFilters = () => {
     setSearch('');
     setCategoryFilter('all');
   };
 
-  const renderCategoryChips = () => (
-    <>
+  const searchFill = isDark ? colors.surface : colors.surfaceStrong;
+
+  const chip = (id: CategoryId | 'all', label: string) => {
+    const selected = categoryFilter === id;
+    return (
       <Pressable
-        onPress={() => setCategoryFilter('all')}
-        onHoverIn={() => setHoveredChipId('all')}
-        onHoverOut={() =>
-          setHoveredChipId((curr) => (curr === 'all' ? null : curr))
-        }
+        key={id}
+        onPress={() => setCategoryFilter(id)}
         accessibilityRole="button"
-        accessibilityState={{ selected: categoryFilter === 'all' }}
+        accessibilityState={{ selected }}
+        accessibilityLabel={id === 'all' ? 'All categories' : label}
+        hitSlop={{ top: 6, bottom: 6 }}
         style={({ pressed }) => [
-          styles.catChip,
+          styles.chip,
           {
-            backgroundColor:
-              categoryFilter === 'all'
-                ? colors.accent
-                : hoveredChipId === 'all'
-                ? colors.surfaceHover
-                : colors.surface,
-            borderColor:
-              categoryFilter === 'all'
-                ? colors.accent
-                : hoveredChipId === 'all'
-                ? colors.borderStrong
-                : colors.border,
+            backgroundColor: selected ? colors.accent : colors.surface,
             transform: pressed && !reducedMotion ? [{ scale: 0.97 }] : undefined,
           },
+          !selected && getCardElevation(isDark),
         ]}
       >
         <Text
-          style={[
-            styles.catChipText,
-            {
-              color:
-                categoryFilter === 'all' ? colors.onAccent : colors.text,
-            },
-          ]}
+          style={[styles.chipText, { color: selected ? colors.onAccent : colors.text }]}
         >
-          All
+          {label}
         </Text>
       </Pressable>
-      {CATEGORY_LIST.map((cat) => {
-        const active = categoryFilter === cat.id;
-        const hovered = hoveredChipId === cat.id;
-        return (
-          <Pressable
-            key={cat.id}
-            onPress={() => setCategoryFilter(cat.id)}
-            onHoverIn={() => setHoveredChipId(cat.id)}
-            onHoverOut={() =>
-              setHoveredChipId((curr) => (curr === cat.id ? null : curr))
-            }
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-            style={({ pressed }) => [
-              styles.catChip,
-              {
-                backgroundColor: active
-                  ? colors.accent
-                  : hovered
-                  ? colors.surfaceHover
-                  : colors.surface,
-                borderColor: active
-                  ? colors.accent
-                  : hovered
-                  ? colors.borderStrong
-                  : colors.border,
-                transform:
-                  pressed && !reducedMotion ? [{ scale: 0.97 }] : undefined,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.catChipText,
-                { color: active ? colors.onAccent : colors.text },
-              ]}
-            >
-              {cat.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </>
-  );
+    );
+  };
+
+  const footerText = (() => {
+    if (filtered.length === 0) return null;
+    const total = formatCurrency(filteredMonthlyTotal, homeCurrency);
+    if (statusFilter === 'cancelled') {
+      return `${filtered.length} cancelled, ${total} a month you no longer pay`;
+    }
+    const noun = filtered.length === 1 ? 'subscription' : 'subscriptions';
+    return `${filtered.length} ${noun}, about ${total} a month`;
+  })();
 
   return (
     <SafeAreaView
       style={[styles.safe, { backgroundColor: colors.bg }]}
       edges={isDesktop ? [] : ['top']}
     >
-      <View
-        style={[
-          styles.container,
-          { paddingTop: isDesktop ? 76 : 14 },
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingTop: isDesktop ? 76 : 14,
+            paddingBottom: isDesktop ? 48 : 112,
+          },
         ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <View style={styles.titleRow}>
-            <Text
-              accessibilityRole="header"
-              style={[
-                styles.title,
-                { color: colors.text, fontFamily: FONT_SANS },
-              ]}
-            >
-              Subscriptions
-            </Text>
-            <View
-              style={[
-                styles.slotBadge,
-                {
-                  backgroundColor: colors.surfaceSubtle,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.slotCount,
-                  TABULAR_NUMS,
-                  { color: colors.textSecondary, fontFamily: FONT_NUMERIC },
-                ]}
-              >
-                {userIsPro
-                  ? `${activeCount} active`
-                  : `${activeCount}/${FREE_ACTIVE_LIMIT} free`}
-              </Text>
-            </View>
-          </View>
-          {!isDesktop ? (
-            <Button
-              label="New"
-              leftIcon="add"
-              size="sm"
-              variant="primary"
-              onPress={handleAddPress}
-            />
-          ) : filtered.length > 0 ? (
-            <Text
-              style={[
-                styles.headerSummary,
-                TABULAR_NUMS,
-                { color: colors.textSecondary },
-              ]}
-            >
-              {formatCurrency(filteredMonthlyTotal, homeCurrency)}/mo
-            </Text>
-          ) : null}
+        <View style={styles.titleRow}>
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            style={[TYPE_RULES.h1, styles.title, { color: colors.text }]}
+          >
+            Subscriptions
+          </Text>
+          {!isDesktop ? <AddCircleButton onPress={handleAddPress} /> : null}
         </View>
 
-        {/* Tailored Search + Sort Toolbar */}
-        <View style={styles.searchRow}>
-          <View
-            style={[
-              styles.searchBox,
-              { backgroundColor: colors.surface },
-              getCardElevation(isDark),
-            ]}
-          >
-            <AppIcon name="search" size={15} color={colors.textMuted} />
+        <View style={styles.toolbar}>
+          <View style={[styles.searchBox, { backgroundColor: searchFill }]}>
+            <AppIcon name="search" size={16} color={colors.textSecondary} />
             <TextInput
               value={search}
               onChangeText={setSearch}
-              placeholder="Search subscriptions"
-              placeholderTextColor={colors.textMuted}
+              placeholder="Search"
+              placeholderTextColor={colors.textSecondary}
               accessibilityLabel="Search subscriptions"
+              returnKeyType="search"
               style={[styles.searchInput, { color: colors.text }]}
             />
             {search ? (
               <Pressable
                 onPress={() => setSearch('')}
-                hitSlop={6}
+                hitSlop={8}
                 style={styles.clearBtn}
                 accessibilityRole="button"
                 accessibilityLabel="Clear search"
               >
-                <AppIcon name="close" size={14} color={colors.textMuted} />
+                <AppIcon name="close-circle" size={17} color={colors.textMuted} />
               </Pressable>
             ) : null}
           </View>
 
           <Pressable
-            onPress={() =>
-              setSortMode((prev) =>
-                prev === 'soonest'
-                  ? 'price'
-                  : prev === 'price'
-                  ? 'name'
-                  : 'soonest'
-              )
-            }
-            onHoverIn={() => setSortHovered(true)}
-            onHoverOut={() => setSortHovered(false)}
-            hitSlop={4}
+            onPress={() => setSortMode((prev) => NEXT_SORT[prev])}
+            hitSlop={6}
             accessibilityRole="button"
-            accessibilityLabel={`Sort by ${
-              sortMode === 'soonest'
-                ? 'soonest charge'
-                : sortMode === 'price'
-                ? 'highest price'
-                : 'alphabetical A to Z'
-            }. Tap to cycle`}
-            style={({ pressed }) => [
-              styles.sortBtn,
-              getCardElevation(isDark),
-              {
-                backgroundColor: sortHovered
-                  ? colors.surfaceHover
-                  : colors.surface,
-                borderColor: sortHovered ? colors.borderStrong : colors.border,
-                transform: pressed ? [{ scale: 0.98 }] : undefined,
-              },
-            ]}
+            accessibilityLabel={`Sorted by ${SORT_A11Y[sortMode]}`}
+            accessibilityHint="Changes the sort order"
+            style={({ pressed }) => [styles.sortBtn, { opacity: pressed ? 0.5 : 1 }]}
           >
-            <AppIcon
-              name="swap-vertical"
-              size={14}
-              color={colors.textSecondary}
-            />
-            <Text style={[styles.sortText, { color: colors.text }]}>
-              {sortMode === 'soonest'
-                ? 'Soonest'
-                : sortMode === 'price'
-                ? 'Price'
-                : 'A–Z'}
+            <AppIcon name="swap-vertical" size={16} color={colors.accent} />
+            <Text style={[styles.sortText, { color: colors.accent }]}>
+              {SORT_LABEL[sortMode]}
             </Text>
           </Pressable>
         </View>
 
-        {!userIsPro && activeCount > 0 ? (
-          <View
-            style={[
-              styles.capacityTrack,
-              { backgroundColor: colors.surfaceStrong },
-            ]}
-            accessibilityRole="progressbar"
-            accessibilityValue={{
-              min: 0,
-              max: FREE_ACTIVE_LIMIT,
-              now: Math.min(activeCount, FREE_ACTIVE_LIMIT),
-            }}
-          >
-            <View
-              style={[
-                styles.capacityFill,
-                {
-                  width: `${Math.round(capacity.ratio * 100)}%`,
-                  backgroundColor:
-                    capacity.tone === 'full'
-                      ? colors.danger
-                      : capacity.tone === 'warn'
-                      ? colors.warning
-                      : colors.accent,
-                },
-              ]}
-            />
-          </View>
-        ) : null}
-
-        {/* Gliding Segmented Status Control with Live Counts */}
         <SegmentedControl
           options={[
             { key: 'active', label: 'Active', count: statusCounts.active },
             { key: 'trials', label: 'Trials', count: statusCounts.trials },
-            {
-              key: 'cancelled',
-              label: 'Cancelled',
-              count: statusCounts.cancelled,
-            },
+            { key: 'cancelled', label: 'Cancelled', count: statusCounts.cancelled },
           ]}
           value={statusFilter}
           onChange={setStatusFilter}
-          ariaLabel="Filter subscriptions by status"
+          ariaLabel="Show subscriptions by status"
           fullWidth
         />
 
-        {/* Category Filter Chips */}
-        {isDesktop ? (
-          <View style={styles.catWrapRow}>{renderCategoryChips()}</View>
-        ) : (
+        {usedCategories.length > 1 ? (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            style={styles.catScroll}
-            contentContainerStyle={styles.catScrollContent}
+            style={styles.chipScroll}
+            contentContainerStyle={styles.chipRow}
           >
-            {renderCategoryChips()}
+            {chip('all', 'All')}
+            {usedCategories.map((cat) => chip(cat.id, cat.label))}
           </ScrollView>
-        )}
+        ) : null}
 
-        {/* Single Unified List Surface with Straight Inset Hairlines */}
-        <ScrollView
-          contentContainerStyle={[
-            styles.listScroll,
-            { paddingBottom: isDesktop ? 48 : 112 },
+        <View
+          style={[
+            styles.listCard,
+            { backgroundColor: colors.surface },
+            getCardElevation(isDark),
           ]}
-          showsVerticalScrollIndicator={false}
         >
-          <View
-            style={[
-              styles.groupedListCard,
-              { backgroundColor: colors.surface },
-              getCardElevation(isDark),
-            ]}
-          >
-            {filtered.length === 0 ? (
-              hasActiveFilter ? (
-                <EmptyState
-                  title="No matching subscriptions"
-                  description={
-                    search.trim()
-                      ? `No ${statusFilter} subscriptions match "${search.trim()}".`
-                      : `No ${statusFilter} subscriptions in this category.`
-                  }
-                  actionLabel="Clear filters"
-                  onAction={clearFilters}
-                />
-              ) : (
-                <EmptyState
-                  title="Nothing here yet"
-                  description={
-                    statusFilter === 'cancelled'
-                      ? 'Cancelled plans appear here alongside every dollar saved.'
-                      : 'Add a subscription in three taps from 60+ popular services.'
-                  }
-                  actionLabel={
-                    statusFilter !== 'cancelled' ? 'Add subscription' : undefined
-                  }
-                  onAction={
-                    statusFilter !== 'cancelled' ? handleAddPress : undefined
-                  }
-                />
-              )
+          {filtered.length === 0 ? (
+            hasActiveFilter ? (
+              <EmptyState
+                title="No matches"
+                description={
+                  search.trim()
+                    ? `Nothing called “${search.trim()}” here.`
+                    : 'Nothing in this category here.'
+                }
+                actionLabel="Clear filters"
+                onAction={clearFilters}
+              />
             ) : (
-              <View>
-                {filtered.map((sub, idx) => {
-                  const hovered = hoveredRowId === sub.id;
-                  const converted = convertCurrency(
-                    sub.amount,
-                    sub.currency,
-                    homeCurrency
-                  );
-                  const nextDate = getEffectiveChargeDate(sub);
-                  const daysUntil = getDaysUntil(nextDate);
+              <EmptyState
+                title={
+                  statusFilter === 'cancelled'
+                    ? 'No cancelled plans'
+                    : statusFilter === 'trials'
+                    ? 'No free trials'
+                    : 'Nothing here yet'
+                }
+                description={
+                  statusFilter === 'cancelled'
+                    ? 'Plans you mark as cancelled show up here.'
+                    : statusFilter === 'trials'
+                    ? 'When you add a plan with a free trial, it shows up here.'
+                    : `Pick from ${SERVICE_TEMPLATES.length} services or add your own.`
+                }
+                actionLabel={statusFilter === 'active' ? 'Add subscription' : undefined}
+                onAction={statusFilter === 'active' ? handleAddPress : undefined}
+              />
+            )
+          ) : (
+            filtered.map((sub, idx) => {
+              const converted = convertCurrency(sub.amount, sub.currency, homeCurrency);
+              const cycle = formatCycleLabel(sub.cycleUnit, sub.cycleCount);
+              const foreign = sub.currency !== homeCurrency;
+              const trial = isTrialActive(sub);
+              const cancelled = sub.status === 'cancelled';
+              const countdown = formatCountdownLabel(
+                getDaysUntil(getEffectiveChargeDate(sub))
+              );
+              const subtitle = cancelled
+                ? sub.cancelledAt
+                  ? `Cancelled ${formatFriendlyDate(sub.cancelledAt)}`
+                  : 'Cancelled'
+                : trial
+                ? `Trial ends ${countdown.charAt(0).toLowerCase()}${countdown.slice(1)}`
+                : countdown;
+              const secondary = foreign
+                ? `${formatCurrency(sub.amount, sub.currency)} ${cycle.toLowerCase()}`
+                : cycle;
 
-                  return (
-                    <React.Fragment key={sub.id}>
-                      {idx > 0 ? <HairlineDivider insetLeft={62} /> : null}
-                      <Pressable
-                        onPress={() => router.push(`/app/detail?id=${sub.id}`)}
-                        onHoverIn={() => setHoveredRowId(sub.id)}
-                        onHoverOut={() =>
-                          setHoveredRowId((curr) =>
-                            curr === sub.id ? null : curr
-                          )
-                        }
-                        style={({ pressed }) => [
-                          styles.itemRow,
+              return (
+                <React.Fragment key={sub.id}>
+                  {idx > 0 ? <HairlineDivider insetLeft={70} /> : null}
+                  <Pressable
+                    onPress={() => router.push(`/app/detail?id=${sub.id}`)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${sub.name}, ${formatCurrency(
+                      converted,
+                      homeCurrency
+                    )} ${cycle.toLowerCase()}, ${subtitle}`}
+                    style={({ pressed }) => [
+                      styles.row,
+                      pressed && { backgroundColor: colors.surfaceHover },
+                    ]}
+                  >
+                    <ServiceBadge
+                      templateId={sub.templateId}
+                      name={sub.name}
+                      iconText={sub.iconText}
+                      color={sub.color}
+                      size={40}
+                    />
+                    <View style={styles.rowText}>
+                      <Text numberOfLines={1} style={[styles.name, { color: colors.text }]}>
+                        {sub.name}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.sub,
+                          TABULAR_NUMS,
+                          { color: trial ? colors.warning : colors.textSecondary },
+                        ]}
+                      >
+                        {subtitle}
+                      </Text>
+                    </View>
+                    <View style={styles.priceCol}>
+                      <Text
+                        style={[
+                          styles.price,
+                          TABULAR_NUMS,
                           {
-                            backgroundColor:
-                              pressed || hovered
-                                ? colors.surfaceSubtle
-                                : 'transparent',
+                            color: cancelled ? colors.textSecondary : colors.text,
+                            textDecorationLine: cancelled ? 'line-through' : 'none',
                           },
                         ]}
                       >
-                        <ServiceBadge
-                          templateId={sub.templateId}
-                          name={sub.name}
-                          iconText={sub.iconText}
-                          color={sub.color}
-                          size={36}
-                        />
-                        <View style={styles.itemInfo}>
-                          <View style={styles.itemNameRow}>
-                            <Text
-                              numberOfLines={1}
-                              style={[styles.itemName, { color: colors.text }]}
-                            >
-                              {sub.name}
-                            </Text>
-                            {isTrialActive(sub) ? (
-                              <View
-                                style={[
-                                  styles.statusBadge,
-                                  {
-                                    backgroundColor: colors.warningSoft,
-                                    borderColor: colors.warningBorder,
-                                  },
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.statusBadgeText,
-                                    { color: colors.warning },
-                                  ]}
-                                >
-                                  Trial
-                                </Text>
-                              </View>
-                            ) : null}
-                            {sub.status === 'cancelled' ? (
-                              <View
-                                style={[
-                                  styles.statusBadge,
-                                  {
-                                    backgroundColor: colors.accentSoft,
-                                    borderColor: colors.accentBorder,
-                                  },
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.statusBadgeText,
-                                    { color: colors.accentDark },
-                                  ]}
-                                >
-                                  Cancelled
-                                </Text>
-                              </View>
-                            ) : null}
-                          </View>
-                          <Text
-                            style={[
-                              styles.itemMeta,
-                              TABULAR_NUMS,
-                              { color: colors.textSecondary },
-                            ]}
-                          >
-                            {sub.status === 'cancelled'
-                              ? `Cancelled ${
-                                  sub.cancelledAt ?? ''
-                                } · ${formatCycleLabel(
-                                  sub.cycleUnit,
-                                  sub.cycleCount
-                                )}`
-                              : `${formatCountdownLabel(daysUntil)} · ${
-                                  sub.paymentMethod
-                                } · ${formatCycleLabel(
-                                  sub.cycleUnit,
-                                  sub.cycleCount
-                                )}`}
-                          </Text>
-                        </View>
+                        {formatCurrency(converted, homeCurrency)}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.sub, TABULAR_NUMS, { color: colors.textSecondary }]}
+                      >
+                        {secondary}
+                      </Text>
+                    </View>
+                  </Pressable>
+                </React.Fragment>
+              );
+            })
+          )}
+        </View>
 
-                        <View style={styles.priceCol}>
-                          <Text
-                            style={[
-                              styles.itemPrice,
-                              TABULAR_NUMS,
-                              { color: colors.text },
-                            ]}
-                          >
-                            {formatCurrency(converted, homeCurrency)}
-                          </Text>
-                          {sub.currency !== homeCurrency ? (
-                            <Text
-                              style={[
-                                styles.origPrice,
-                                TABULAR_NUMS,
-                                {
-                                  color: colors.textMuted,
-                                  fontFamily: FONT_NUMERIC,
-                                },
-                              ]}
-                            >
-                              {formatCurrency(sub.amount, sub.currency)}
-                            </Text>
-                          ) : null}
-                        </View>
-                      </Pressable>
-                    </React.Fragment>
-                  );
-                })}
-              </View>
-            )}
-          </View>
-        </ScrollView>
-      </View>
+        {footerText ? (
+          <Text style={[styles.footer, TABULAR_NUMS, { color: colors.textSecondary }]}>
+            {footerText}
+          </Text>
+        ) : null}
+      </ScrollView>
 
       <ProPreviewModal
         visible={proModalVisible}
@@ -663,63 +427,44 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
   },
-  container: {
-    flex: 1,
+  content: {
     width: '100%',
-    maxWidth: 780,
+    maxWidth: 720,
     alignSelf: 'center',
-    paddingHorizontal: 20,
-    gap: 12,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    paddingHorizontal: 16,
     gap: 12,
   },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 4,
+    marginBottom: 2,
   },
   title: {
-    fontSize: 24,
-    fontWeight: '700',
-    letterSpacing: -0.6,
+    flexShrink: 1,
   },
-  slotBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  slotCount: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  headerSummary: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  searchRow: {
+  toolbar: {
     flexDirection: 'row',
-    gap: 8,
+    alignItems: 'center',
+    gap: 4,
   },
   searchBox: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     borderRadius: RADIUS.control,
-    paddingLeft: 12,
+    paddingLeft: 10,
     paddingRight: 6,
-    height: 38,
+    height: 40,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
     height: '100%',
+    fontSize: 17,
+    fontFamily: FONT_SANS,
   },
   clearBtn: {
     width: 28,
@@ -728,119 +473,79 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sortBtn: {
+    minHeight: 44,
+    paddingHorizontal: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    borderRadius: RADIUS.control,
-    paddingHorizontal: 12,
-    height: 38,
+    gap: 4,
   },
   sortText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 17,
+    fontFamily: FONT_SANS,
   },
-  capacityTrack: {
-    height: 4,
-    borderRadius: 2,
-    overflow: 'hidden',
-  },
-  capacityFill: {
-    height: '100%',
-    borderRadius: 2,
-  },
-  segmentTrack: {
-    flexDirection: 'row',
-    borderRadius: RADIUS.segmentOuter,
-    padding: 3,
-    gap: 3,
-  },
-  segmentTab: {
-    flex: 1,
-    height: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: RADIUS.segmentInner,
-  },
-  segmentTabText: {
-    fontSize: 13,
-  },
-  catScroll: {
-    maxHeight: 38,
+  chipScroll: {
     flexGrow: 0,
+    marginHorizontal: -16,
   },
-  catScrollContent: {
-    gap: 6,
-    alignItems: 'center',
-    paddingRight: 20,
+  chipRow: {
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 2,
   },
-  catWrapRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  catChip: {
-    minHeight: 34,
-    paddingHorizontal: 11,
+  chip: {
+    height: 34,
+    paddingHorizontal: 14,
+    borderRadius: 17,
     justifyContent: 'center',
-    borderRadius: 9,
-    borderWidth: 1,
   },
-  catChipText: {
-    fontSize: 12,
+  chipText: {
+    fontSize: 15,
     fontWeight: '500',
+    fontFamily: FONT_SANS,
   },
-  listScroll: {
-    paddingBottom: 40,
-  },
-  groupedListCard: {
+  listCard: {
     borderRadius: RADIUS.outer,
     overflow: 'hidden',
+    marginTop: 4,
   },
-  itemRow: {
+  row: {
+    minHeight: 64,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 13,
-    paddingHorizontal: 14,
+    gap: 14,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
   },
-  itemInfo: {
+  rowText: {
     flex: 1,
     minWidth: 0,
     gap: 2,
   },
-  itemNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-  },
-  itemName: {
-    fontSize: 14,
+  name: {
+    fontSize: 17,
+    lineHeight: 22,
     fontWeight: '600',
-    flexShrink: 1,
+    fontFamily: FONT_SANS,
   },
-  statusBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 1.5,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-  },
-  statusBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  itemMeta: {
-    fontSize: 13,
-    fontWeight: '400',
+  sub: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontFamily: FONT_SANS,
   },
   priceCol: {
     alignItems: 'flex-end',
     gap: 2,
+    maxWidth: '45%',
   },
-  itemPrice: {
-    fontSize: 14,
+  price: {
+    fontSize: 17,
+    lineHeight: 22,
     fontWeight: '600',
+    fontFamily: FONT_SANS,
   },
-  origPrice: {
-    fontSize: 11,
+  footer: {
+    fontSize: 13,
+    lineHeight: 18,
+    paddingHorizontal: 16,
   },
 });

@@ -18,16 +18,15 @@ import { ProPreviewModal } from '../../../components/ProPreviewModal';
 import { AppIcon, type AppIconName } from '../../../components/ui/AppIcon';
 import { Button } from '../../../components/ui/Button';
 import { FrostedSurface } from '../../../components/ui/FrostedSurface';
-import { RollingNumber } from '../../../components/ui/RollingNumber';
 import { canAddActiveSubscription, LIMIT_REACHED_MESSAGE } from '../../../lib/entitlements';
-import { calculateDashboardTotals, formatCurrency } from '../../../lib/money';
+import { calculateDashboardTotals } from '../../../lib/money';
 import { useSubscriptionStore } from '../../../store/useSubscriptionStore';
 import {
   MOTION_SPRING,
   useIsHydrated,
   useReducedMotion,
 } from '../../../theme/motion';
-import { RADIUS, useTheme, Z_INDEX } from '../../../theme/theme';
+import { useTheme, Z_INDEX } from '../../../theme/theme';
 
 const DESKTOP_NAV_ITEMS = [
   { key: 'overview', label: 'Overview', href: '/app' as const },
@@ -624,37 +623,6 @@ export default function AppTabsLayout() {
             </View>
 
             <View style={styles.rightActions}>
-              {totals.yearlySavings > 0 ? (
-                <Pressable
-                  onPress={() => router.push('/app/settings')}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Saved ${formatCurrency(
-                    totals.yearlySavings,
-                    homeCurrency
-                  )} per year`}
-                  style={({ pressed }) => [
-                    styles.stashBadge,
-                    {
-                      backgroundColor: colors.accentSoft,
-                      borderColor: colors.accentBorder,
-                      transform:
-                        pressed && !reducedMotion
-                          ? [{ scale: 0.97 }]
-                          : undefined,
-                    },
-                  ]}
-                >
-                  <View
-                    style={[styles.stashDot, { backgroundColor: colors.accent }]}
-                  />
-                  <RollingNumber
-                    value={totals.yearlySavings}
-                    formatted={`+${formatCurrency(totals.yearlySavings, homeCurrency)}`}
-                    style={[styles.stashText, { color: colors.accentDark }]}
-                  />
-                </Pressable>
-              ) : null}
-
               <Button
                 label="New"
                 leftIcon="add"
@@ -738,24 +706,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  stashBadge: {
-    height: 30,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  stashDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  stashText: {
-    fontSize: 12,
-    fontWeight: '600',
   },
   floatOuter: {
     left: 0,

@@ -1,12 +1,9 @@
 /// <reference types="jest" />
-import {
-  computeMonthlyWeekRhythm,
-  formatShortCalendarDate,
-  type CalendarBillEvent,
-} from '../calendarInsights';
+import { getMonthCharges } from '../calendarInsights';
+import { convertCurrency } from '../money';
 import type { Subscription } from '../../types/subscription';
 
-function makeSub(id: string, isTrial = false): Subscription {
+function makeSub(id: string, overrides: Partial<Subscription> = {}): Subscription {
   return {
     id,
     name: id,
@@ -14,11 +11,11 @@ function makeSub(id: string, isTrial = false): Subscription {
     currency: 'USD',
     cycleUnit: 'month',
     cycleCount: 1,
-    nextBillingDate: '2026-12-01',
+    nextBillingDate: '2026-12-03',
     categoryId: 'entertainment',
     paymentMethod: 'Visa',
     reminderDaysBefore: 3,
-    isTrial,
+    isTrial: false,
     status: 'active',
     color: '#059669',
     iconText: 'SB',
@@ -26,47 +23,72 @@ function makeSub(id: string, isTrial = false): Subscription {
     usageCheckins: [],
     createdAt: '2026-12-01T00:00:00Z',
     updatedAt: '2026-12-01T00:00:00Z',
+    ...overrides,
   };
 }
 
-describe('calendarInsights helpers', () => {
-  test('formatShortCalendarDate formats human weekday, month and day', () => {
-    expect(formatShortCalendarDate('2026-12-16')).toBe('Wed, Dec 16');
+describe('getMonthCharges', () => {
+  test('lists each active charge once, earliest first, and sums the month', () => {
+    const res = getMonthCharges(
+      [
+        makeSub('netflix', { nextBillingDate: '2026-12-21', amount: 15.49 }),
+        makeSub('spotify', { nextBillingDate: '2026-12-09', amount: 11.99 }),
+      ],
+      2026,
+      11,
+      'USD'
+    );
+    expect(res.events.map((e) => e.date)).toEqual(['2026-12-09', '2026-12-21']);
+    expect(res.total).toBeCloseTo(27.48, 2);
+    expect(res.byDate.get('2026-12-21')?.[0].subscription.id).toBe('netflix');
   });
 
-  test('computeMonthlyWeekRhythm buckets bills across 4 weeks and detects heaviest week', () => {
-    const events: CalendarBillEvent[] = [
-      { date: '2026-12-02', subscription: makeSub('a', true), homeAmount: 20 },
-      { date: '2026-12-10', subscription: makeSub('b', false), homeAmount: 15.49 },
-      { date: '2026-12-12', subscription: makeSub('c', false), homeAmount: 19.99 },
-      { date: '2026-12-28', subscription: makeSub('d', false), homeAmount: 5 },
-    ];
-
-    const res = computeMonthlyWeekRhythm(events, 2026, 11);
-    expect(res.weeks).toHaveLength(4);
-    expect(res.trialEventCount).toBe(1);
-
-    expect(res.weeks[0].billCount).toBe(1);
-    expect(res.weeks[0].trialCount).toBe(1);
-    expect(res.weeks[0].firstEventDate).toBe('2026-12-02');
-
-    expect(res.weeks[1].billCount).toBe(2);
-    expect(res.weeks[1].totalAmount).toBeCloseTo(35.48, 2);
-    expect(res.weeks[1].isHeaviest).toBe(true);
-    expect(res.weeks[1].shareRatio).toBeCloseTo(1, 5);
-    expect(res.heaviestWeek?.label).toBe('W2');
-
-    expect(res.weeks[2].billCount).toBe(0);
-    expect(res.weeks[2].firstEventDate).toBeNull();
-
-    expect(res.weeks[3].rangeLabel).toBe('Dec 22–31');
-    expect(res.weeks[3].totalAmount).toBeCloseTo(5, 2);
+  test('leaves out cancelled plans', () => {
+    const res = getMonthCharges(
+      [makeSub('gone', { status: 'cancelled', cancelledAt: '2026-11-30' })],
+      2026,
+      11,
+      'USD'
+    );
+    expect(res.events).toHaveLength(0);
+    expect(res.total).toBe(0);
   });
 
-  test('computeMonthlyWeekRhythm handles empty months safely', () => {
-    const res = computeMonthlyWeekRhythm([], 2026, 1);
-    expect(res.heaviestWeek).toBeNull();
-    expect(res.trialEventCount).toBe(0);
-    expect(res.weeks[3].rangeLabel).toBe('Feb 22–28');
+  test('marks the trial end as the first paid charge', () => {
+    const res = getMonthCharges(
+      [makeSub('chatgpt', { isTrial: true, trialEndsAt: '2026-12-17', nextBillingDate: '2026-12-17' })],
+      2026,
+      11,
+      'USD'
+    );
+    expect(res.events).toHaveLength(1);
+    expect(res.events[0].date).toBe('2026-12-17');
+    expect(res.events[0].isTrialEnd).toBe(true);
+  });
+
+  test('converts other currencies into the home currency', () => {
+    const res = getMonthCharges(
+      [makeSub('eur', { currency: 'EUR', amount: 9.99 })],
+      2026,
+      11,
+      'USD'
+    );
+    expect(res.total).toBeCloseTo(convertCurrency(9.99, 'EUR', 'USD'), 5);
+  });
+
+  test('a weekly plan appears on every matching day of the month', () => {
+    const res = getMonthCharges(
+      [makeSub('weekly', { cycleUnit: 'week', nextBillingDate: '2026-12-01' })],
+      2026,
+      11,
+      'USD'
+    );
+    expect(res.events.map((e) => e.date)).toEqual([
+      '2026-12-01',
+      '2026-12-08',
+      '2026-12-15',
+      '2026-12-22',
+      '2026-12-29',
+    ]);
   });
 });

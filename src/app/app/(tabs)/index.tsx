@@ -17,6 +17,7 @@ import { CycleArcCard } from '../../../components/CycleArcCard';
 import { PeekingTrak } from '../../../components/PeekingTrak';
 import { ProPreviewModal } from '../../../components/ProPreviewModal';
 import { ServiceBadge } from '../../../components/ServiceBadge';
+import { AddCircleButton } from '../../../components/ui/AddCircleButton';
 import { AppIcon } from '../../../components/ui/AppIcon';
 import { Button } from '../../../components/ui/Button';
 import { CollapsibleSection } from '../../../components/ui/CollapsibleSection';
@@ -36,7 +37,6 @@ import {
   formatCountdownLabel,
   formatCurrency,
   formatCycleLabel,
-  formatFriendlyDate,
   getTodayLocalDateString,
   normalizeToMonthly,
   parseLocalDate,
@@ -255,7 +255,7 @@ export default function DashboardScreen() {
       scrollRef.current?.scrollTo({ y: 0, animated: false });
       showToast({
         message: 'Starting with an empty list',
-        detail: 'Tap + New anytime to add your first plan',
+        detail: 'Tap + whenever you want to add one.',
         tone: 'info',
         undoLabel: 'Undo',
         onUndo: () => restoreSnapshot(prevSnapshot),
@@ -273,7 +273,7 @@ export default function DashboardScreen() {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
     showToast({
       message: 'Starting with an empty list',
-      detail: 'Tap + New anytime to add a subscription',
+      detail: 'Tap + whenever you want to add one.',
       tone: 'info',
       undoLabel: 'Undo',
       onUndo: () => restoreSnapshot(prevSnapshot),
@@ -291,8 +291,8 @@ export default function DashboardScreen() {
     loadDemoData();
     scrollRef.current?.scrollTo({ y: 0, animated: false });
     showToast({
-      message: 'Loaded 6 sample subscriptions',
-      detail: 'Includes 1 urgent trial and 1 cancelled win',
+      message: 'Loaded sample subscriptions',
+      detail: 'One is a trial that ends soon, one is cancelled.',
       tone: 'success',
       undoLabel: 'Undo',
       onUndo: () => restoreSnapshot(prevSnapshot),
@@ -301,6 +301,12 @@ export default function DashboardScreen() {
 
   const showQuickOnboarding =
     subscriptions.length === 0 && !hasCompletedOnboarding;
+
+  // The next six charges, plus any trial ending this week that falls later.
+  const trialIds = new Set(totals.upcomingTrials.map((t) => t.subscription.id));
+  const comingUp = totals.upcomingRenewals.filter(
+    (item, idx) => idx < 6 || trialIds.has(item.subscription.id)
+  );
 
   const showInstallNudge =
     Platform.OS === 'web' &&
@@ -317,12 +323,7 @@ export default function DashboardScreen() {
 
   const onboardingPeekMessage = pokeBannerActive
     ? getTrakPokeReply(selectedCount, pokeCount)
-    : selectedCount === 0
-    ? trakState.caption
-    : `${trakState.headline} · ${formatCurrency(
-        previewTotals.yearlyTotal,
-        homeCurrency
-      )} a year`;
+    : trakState.caption;
 
   const floatingDockBottom = Math.max(80, insets.bottom + 76);
   const scrollPaddingTop = isDesktopNav ? 84 : insets.top + 12;
@@ -683,22 +684,9 @@ export default function DashboardScreen() {
               </Text>
             </View>
             {!showQuickOnboarding && !isDesktopNav ? (
-              <Pressable
-                onPress={handleOpenAdd}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Add subscription"
-                style={({ pressed }) => [
-                  styles.addCircle,
-                  {
-                    backgroundColor: colors.accent,
-                    opacity: pressed ? 0.7 : 1,
-                    transform: pressed && !reducedMotion ? [{ scale: 0.94 }] : undefined,
-                  },
-                ]}
-              >
-                <AppIcon name="add" size={22} color={isDark ? '#04210E' : '#FFFFFF'} />
-              </Pressable>
+              <View style={styles.addCircleSlot}>
+                <AddCircleButton onPress={handleOpenAdd} />
+              </View>
             ) : null}
           </View>
 
@@ -784,67 +772,6 @@ export default function DashboardScreen() {
                 />
               </PeekingTrak>
 
-              {/* Trials about to bill */}
-              {totals.upcomingTrials.length > 0 ? (
-                <View style={styles.sectionBlock}>
-                  <View style={styles.sectionHeaderOutside}>
-                    <Text accessibilityRole="header" style={[styles.outsideHeading, { color: colors.text }]}>
-                      {totals.upcomingTrials.length === 1 ? 'Trial ending' : 'Trials ending'}
-                    </Text>
-                  </View>
-
-                  <View
-                    style={[
-                      styles.groupedListCard,
-                      { backgroundColor: colors.surface },
-                      getCardElevation(isDark),
-                    ]}
-                  >
-                    {totals.upcomingTrials.map((item, idx) => {
-                      const rowKey = `trial-${item.subscription.id}`;
-                      const hovered = hoveredRowKey === rowKey;
-                      return (
-                        <React.Fragment key={item.subscription.id}>
-                          {idx > 0 ? <HairlineDivider insetLeft={66} /> : null}
-                          <Pressable
-                            onPress={() => router.push(`/app/detail?id=${item.subscription.id}`)}
-                            onHoverIn={() => setHoveredRowKey(rowKey)}
-                            onHoverOut={() => setHoveredRowKey((curr) => (curr === rowKey ? null : curr))}
-                            accessibilityRole="button"
-                            accessibilityLabel={`${item.subscription.name} trial ends ${formatCountdownLabel(item.daysUntil).toLowerCase()}, then bills ${formatCurrency(item.homeAmount, homeCurrency)}. Review`}
-                            style={({ pressed }) => [
-                              styles.cleanRow,
-                              { backgroundColor: pressed || hovered ? colors.surfaceSubtle : 'transparent' },
-                            ]}
-                          >
-                            <ServiceBadge
-                              templateId={item.subscription.templateId}
-                              name={item.subscription.name}
-                              iconText={item.subscription.iconText}
-                              color={item.subscription.color}
-                              size={38}
-                            />
-                            <View style={styles.rowMain}>
-                              <Text numberOfLines={1} style={[styles.rowName, { color: colors.text }]}>
-                                {item.subscription.name}
-                              </Text>
-                              <Text numberOfLines={1} style={[styles.rowMeta, TABULAR_NUMS, { color: colors.warning }]}>
-                                Ends {formatCountdownLabel(item.daysUntil).toLowerCase()} · then{' '}
-                                {formatCurrency(item.homeAmount, homeCurrency)}
-                              </Text>
-                            </View>
-                            <View style={styles.reviewAction}>
-                              <Text style={[styles.reviewLabel, { color: colors.accent }]}>Review</Text>
-                              <AppIcon name="chevron-forward" size={14} color={colors.textMuted} />
-                            </View>
-                          </Pressable>
-                        </React.Fragment>
-                      );
-                    })}
-                  </View>
-                </View>
-              ) : null}
-
               {/* Upcoming in 30 Days Section */}
               <View style={styles.sectionBlock}>
                 <View style={styles.sectionHeaderOutside}>
@@ -890,9 +817,18 @@ export default function DashboardScreen() {
                     />
                   ) : (
                     <View>
-                      {totals.upcomingRenewals.slice(0, 6).map((item, idx) => {
+                      {comingUp.map((item, idx) => {
                         const rowKey = `up-${item.subscription.id}`;
                         const hovered = hoveredRowKey === rowKey;
+                        const trial = trialIds.has(item.subscription.id);
+                        const countdown = formatCountdownLabel(item.daysUntil);
+                        const when = trial
+                          ? `Trial ends ${countdown.charAt(0).toLowerCase()}${countdown.slice(1)}`
+                          : countdown;
+                        const cycle = formatCycleLabel(
+                          item.subscription.cycleUnit,
+                          item.subscription.cycleCount
+                        );
                         return (
                           <React.Fragment key={item.subscription.id}>
                             {idx > 0 ? <HairlineDivider insetLeft={62} /> : null}
@@ -908,6 +844,11 @@ export default function DashboardScreen() {
                                   curr === rowKey ? null : curr
                                 )
                               }
+                              accessibilityRole="button"
+                              accessibilityLabel={`${item.subscription.name}, ${formatCurrency(
+                                item.homeAmount,
+                                homeCurrency
+                              )}, ${when}`}
                               style={({ pressed }) => [
                                 styles.cleanRow,
                                 {
@@ -936,17 +877,14 @@ export default function DashboardScreen() {
                                   {item.subscription.name}
                                 </Text>
                                 <Text
+                                  numberOfLines={1}
                                   style={[
                                     styles.rowMeta,
                                     TABULAR_NUMS,
-                                    { color: colors.textSecondary },
+                                    { color: trial ? colors.warning : colors.textSecondary },
                                   ]}
                                 >
-                                  {formatCountdownLabel(item.daysUntil)} ·{' '}
-                                  {formatCycleLabel(
-                                    item.subscription.cycleUnit,
-                                    item.subscription.cycleCount
-                                  )}
+                                  {when}
                                 </Text>
                               </View>
                               <View style={styles.priceCol}>
@@ -966,13 +904,10 @@ export default function DashboardScreen() {
                                   style={[
                                     styles.rowDate,
                                     TABULAR_NUMS,
-                                    {
-                                      color: colors.textMuted,
-                                      fontFamily: FONT_NUMERIC,
-                                    },
+                                    { color: colors.textSecondary },
                                   ]}
                                 >
-                                  {formatFriendlyDate(item.effectiveDate)}
+                                  {cycle}
                                 </Text>
                               </View>
                             </Pressable>
@@ -1340,17 +1275,11 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   largeTitleEyebrow: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '600',
-    lineHeight: 18,
-    textTransform: 'uppercase',
+    lineHeight: 20,
   },
-  addCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
+  addCircleSlot: {
     marginBottom: 4,
   },
   statusBarBlur: {
@@ -1700,15 +1629,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '400',
     lineHeight: 19,
-  },
-  reviewAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  reviewLabel: {
-    fontSize: 13,
-    fontWeight: '600',
   },
   priceCol: {
     alignItems: 'flex-end',

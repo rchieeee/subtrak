@@ -4,6 +4,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -11,38 +12,36 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { InstallButton } from '../../../components/InstallButton';
+import { CurrencyPickerSheet } from '../../../components/CurrencyPickerSheet';
 import { ProPreviewModal } from '../../../components/ProPreviewModal';
 import { AlertDialog } from '../../../components/ui/AlertDialog';
 import { AppIcon } from '../../../components/ui/AppIcon';
-import { Button } from '../../../components/ui/Button';
+import { ListRow, ListSection } from '../../../components/ui/GroupedList';
 import { RollingNumber } from '../../../components/ui/RollingNumber';
 import { SegmentedControl } from '../../../components/ui/SegmentedControl';
-import { HairlineDivider } from '../../../components/ui/Surface';
+import { usePwaInstall } from '../../../context/PwaInstallContext';
 import { useToast } from '../../../context/ToastContext';
-import { CURRENCY_LIST } from '../../../data/currencies';
+import { CURRENCIES } from '../../../data/currencies';
 import { FREE_ACTIVE_LIMIT, isPro } from '../../../lib/entitlements';
 import { calculateDashboardTotals, formatCurrency } from '../../../lib/money';
-import { formatSavingsEquivalent } from '../../../lib/savingsCopy';
 import { useSubscriptionStore } from '../../../store/useSubscriptionStore';
-import { useIsHydrated, useReducedMotion } from '../../../theme/motion';
+import { useIsHydrated } from '../../../theme/motion';
 import {
-  FONT_NUMERIC,
   FONT_SANS,
   getCardElevation,
   RADIUS,
-  TABULAR_NUMS,
+  TYPE_RULES,
   useTheme,
 } from '../../../theme/theme';
-import type { ThemePreference } from '../../../types/subscription';
+import type { CurrencyCode, ThemePreference } from '../../../types/subscription';
 
 export default function SettingsScreen() {
   const { colors, isDark } = useTheme();
   const { width } = useWindowDimensions();
   const hydrated = useIsHydrated();
-  const reducedMotion = useReducedMotion();
   const isDesktop = hydrated && Platform.OS === 'web' && width >= 1024;
   const { showToast } = useToast();
+  const { isInstalled, installState, triggerInstall } = usePwaInstall();
 
   const subscriptions = useSubscriptionStore((s) => s.subscriptions);
   const homeCurrency = useSubscriptionStore((s) => s.homeCurrency);
@@ -66,48 +65,49 @@ export default function SettingsScreen() {
 
   const [newPm, setNewPm] = useState('');
   const [proVisible, setProVisible] = useState(false);
+  const [currencyVisible, setCurrencyVisible] = useState(false);
   const [resetDialogVisible, setResetDialogVisible] = useState(false);
-  const [hoveredRow, setHoveredRow] = useState<string | null>(null);
 
   const totals = useMemo(
     () => calculateDashboardTotals(subscriptions, homeCurrency),
     [subscriptions, homeCurrency]
   );
 
+  const userIsPro = isPro(entitlement);
+  const canInstall =
+    Platform.OS === 'web' && !isInstalled && installState !== 'native-app';
+  const pmDraft = newPm.trim();
+
   const handleAddPm = () => {
-    const label = newPm.trim();
-    if (!label) return;
-    addPaymentMethod(label);
+    if (!pmDraft) return;
+    addPaymentMethod(pmDraft);
     setNewPm('');
-    showToast({
-      message: `Added payment tag "${label}"`,
-      tone: 'success',
-    });
+    showToast({ message: `Added ${pmDraft}`, tone: 'success' });
   };
 
   const handleRemovePm = (pm: string) => {
     removePaymentMethod(pm);
     showToast({
-      message: `Removed "${pm}"`,
+      message: `Removed ${pm}`,
       tone: 'info',
       undoLabel: 'Undo',
       onUndo: () => addPaymentMethod(pm),
     });
   };
 
-  const handleChangeCurrency = (code: typeof homeCurrency) => {
+  const handleChangeCurrency = (code: CurrencyCode) => {
     if (code === homeCurrency) return;
     const prev = homeCurrency;
     setHomeCurrency(code);
     showToast({
-      message: `Home currency set to ${code}`,
+      message: `Totals now show in ${code}`,
       tone: 'info',
       undoLabel: 'Undo',
       onUndo: () => setHomeCurrency(prev),
     });
   };
 
-  const handleExportJson = () => {
+  const handleExport = async () => {
     const payload = JSON.stringify(
       {
         app: 'Subtrak',
@@ -119,7 +119,8 @@ export default function SettingsScreen() {
       2
     );
 
-    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+    if (Platform.OS === 'web') {
+      if (typeof document === 'undefined') return;
       const blob = new Blob([payload], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -130,18 +131,20 @@ export default function SettingsScreen() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast({
-        message: 'Backup JSON downloaded',
-        detail: filename,
-        tone: 'success',
-      });
+      showToast({ message: 'Backup downloaded', detail: filename, tone: 'success' });
       return;
     }
 
-    showToast({
-      message: `Export ready (${subscriptions.length} subscriptions)`,
-      tone: 'success',
-    });
+    // Phones: hand the backup to the share sheet (Save to Files, Notes, Mail…).
+    // Only report success when the person actually shared it.
+    try {
+      const result = await Share.share({ title: 'Subtrak backup', message: payload });
+      if (result.action === Share.sharedAction) {
+        showToast({ message: 'Backup shared', tone: 'success' });
+      }
+    } catch {
+      showToast({ message: 'Couldn’t open the share sheet', tone: 'warning' });
+    }
   };
 
   const handleLoadDemo = () => {
@@ -152,8 +155,8 @@ export default function SettingsScreen() {
     };
     loadDemoData();
     showToast({
-      message: 'Loaded 6 sample subscriptions',
-      detail: 'Includes 1 urgent trial and 1 cancelled win',
+      message: 'Loaded sample subscriptions',
+      detail: 'One is a trial that ends soon, one is cancelled.',
       tone: 'success',
       undoLabel: 'Undo',
       onUndo: () => restoreSnapshot(prevSnapshot),
@@ -169,7 +172,7 @@ export default function SettingsScreen() {
     resetAllData();
     setResetDialogVisible(false);
     showToast({
-      message: 'All local data cleared',
+      message: 'Deleted all local data',
       detail: `${prevSnapshot.subscriptions.length} subscriptions removed`,
       tone: 'warning',
       undoLabel: 'Undo',
@@ -177,8 +180,7 @@ export default function SettingsScreen() {
     });
   };
 
-  const userIsPro = isPro(entitlement);
-  const equiv = formatSavingsEquivalent(totals.yearlySavings, homeCurrency);
+  const hasSavings = totals.cancelledCount > 0 && totals.yearlySavings > 0;
 
   return (
     <SafeAreaView
@@ -194,446 +196,223 @@ export default function SettingsScreen() {
           },
         ]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
-        {/* Header */}
-        <View style={styles.headerRow}>
-          <Text
-            accessibilityRole="header"
-            style={[
-              styles.title,
-              { color: colors.text, fontFamily: FONT_SANS },
-            ]}
-          >
-            Settings
-          </Text>
-          <Button
-            label="Landing page ↗"
-            size="sm"
-            variant="secondary"
-            onPress={() => router.push('/')}
-          />
-        </View>
+        <Text
+          accessibilityRole="header"
+          style={[TYPE_RULES.h1, styles.title, { color: colors.text }]}
+        >
+          Settings
+        </Text>
 
-        {/* 1. Unified Emerald Savings Stash Card (hairline-divided footer — zero nested boxes) */}
+        {/* What cancelling has kept: the one number this screen owns */}
         <View
           style={[
-            styles.stashCard,
-            {
-              backgroundColor: colors.accentSoft,
-              borderColor: colors.accentBorder,
-            },
+            styles.keptCard,
+            { backgroundColor: colors.surface },
+            getCardElevation(isDark),
           ]}
         >
-          <View style={styles.stashTop}>
-            <View style={styles.stashHeadlineBlock}>
-              <Text style={[styles.stashEyebrow, { color: colors.accentDark }]}>
-                Kept by cancelling, per year
-              </Text>
-              <RollingNumber
-                value={totals.yearlySavings}
-                formatted={`+${formatCurrency(totals.yearlySavings, homeCurrency)}`}
-                suffix="/yr"
-                style={[
-                  styles.stashBig,
-                  { color: colors.accent, fontFamily: FONT_SANS },
-                ]}
-              />
-            </View>
-            {equiv ? (
-              <View
-                style={[
-                  styles.equivPill,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.accentBorder,
-                  },
-                ]}
-              >
-                <Text style={[styles.equivText, { color: colors.accentDark }]}>
-                  {equiv}
+          <Text style={[styles.keptLabel, { color: colors.textSecondary }]}>
+            Kept by cancelling
+          </Text>
+          {hasSavings ? (
+            <>
+              <View style={styles.keptFigureRow}>
+                <RollingNumber
+                  value={totals.yearlySavings}
+                  formatted={formatCurrency(totals.yearlySavings, homeCurrency)}
+                  style={[styles.keptFigure, { color: colors.accent }]}
+                />
+                <Text style={[styles.keptUnit, { color: colors.textSecondary }]}>
+                  a year
                 </Text>
               </View>
-            ) : null}
-          </View>
+              <Text style={[styles.keptBody, { color: colors.textSecondary }]}>
+                {formatCurrency(totals.monthlySavings, homeCurrency)} a month from{' '}
+                {totals.cancelledCount}{' '}
+                {totals.cancelledCount === 1 ? 'cancelled plan' : 'cancelled plans'}.
+              </Text>
+            </>
+          ) : (
+            <Text style={[styles.keptBody, { color: colors.textSecondary }]}>
+              When you mark a plan as cancelled, Subtrak adds up what you no
+              longer pay here.
+            </Text>
+          )}
+        </View>
 
-          <View
-            style={[
-              styles.stashFooterStrip,
-              { borderTopColor: colors.accentBorder },
-            ]}
-          >
-            <View style={styles.stashCell}>
-              <Text style={[styles.metricLabel, { color: colors.accentDark }]}>
-                Monthly kept
-              </Text>
-              <RollingNumber
-                value={totals.monthlySavings}
-                formatted={formatCurrency(totals.monthlySavings, homeCurrency)}
-                suffix="/mo"
-                style={[
-                  styles.metricVal,
-                  { color: colors.text, fontFamily: FONT_SANS },
-                ]}
-              />
+        <ListSection header="Plan">
+          <ListRow
+            icon="sparkles-outline"
+            title={userIsPro ? 'Subtrak Pro' : 'Free plan'}
+            value={
+              userIsPro
+                ? undefined
+                : `${totals.activeCount} of ${FREE_ACTIVE_LIMIT}`
+            }
+            subtitle={userIsPro ? undefined : 'Active subscriptions'}
+            chevron
+            onPress={() => setProVisible(true)}
+            accessibilityLabel={
+              userIsPro
+                ? 'Subtrak Pro'
+                : `Free plan, ${totals.activeCount} of ${FREE_ACTIVE_LIMIT} active subscriptions. About Pro`
+            }
+          />
+        </ListSection>
+
+        <ListSection
+          header="Preferences"
+          footer="Plans billed in another currency are converted with fixed exchange rates, not live ones, so treat those totals as estimates."
+        >
+          <ListRow
+            icon="globe-outline"
+            title="Currency"
+            value={CURRENCIES[homeCurrency]?.name ?? homeCurrency}
+            chevron
+            onPress={() => setCurrencyVisible(true)}
+            accessibilityLabel={`Currency, ${CURRENCIES[homeCurrency]?.name ?? homeCurrency}`}
+            accessibilityHint="Opens a list of currencies"
+          />
+          <View style={styles.appearanceRow}>
+            <View style={[styles.tile, { backgroundColor: colors.accent }]}>
+              <AppIcon name="moon-outline" size={18} color={colors.surface} />
             </View>
-            <View
-              style={[
-                styles.vDivider,
-                { backgroundColor: colors.accentBorder },
+            <Text style={[styles.rowTitle, { color: colors.text }]}>Appearance</Text>
+            <SegmentedControl
+              options={[
+                { key: 'system', label: 'Auto' },
+                { key: 'light', label: 'Light' },
+                { key: 'dark', label: 'Dark' },
               ]}
+              value={themePreference}
+              onChange={(next: ThemePreference) => setThemePreference(next)}
+              ariaLabel="Appearance"
+              size="sm"
             />
-            <View style={styles.stashCell}>
-              <Text style={[styles.metricLabel, { color: colors.accentDark }]}>
-                Cancelled plans
-              </Text>
+          </View>
+        </ListSection>
+
+        <ListSection
+          plain
+          header="Payment methods"
+          footer="Labels to pick from when you add a subscription. Subtrak never connects to your bank or card."
+        >
+          {paymentMethods.map((pm) => (
+            <ListRow
+              key={pm}
+              title={pm}
+              accessory={
+                <Pressable
+                  onPress={() => handleRemovePm(pm)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${pm}`}
+                  style={({ pressed }) => [
+                    styles.removeBtn,
+                    { opacity: pressed ? 0.5 : 1 },
+                  ]}
+                >
+                  <AppIcon name="close-circle" size={20} color={colors.borderStrong} />
+                </Pressable>
+              }
+            />
+          ))}
+          <View style={styles.addRow}>
+            <TextInput
+              value={newPm}
+              onChangeText={setNewPm}
+              onSubmitEditing={handleAddPm}
+              returnKeyType="done"
+              placeholder="Add a payment method"
+              placeholderTextColor={colors.textMuted}
+              accessibilityLabel="New payment method"
+              style={[styles.addInput, { color: colors.text }]}
+            />
+            <Pressable
+              onPress={handleAddPm}
+              disabled={!pmDraft}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Add payment method"
+              accessibilityState={{ disabled: !pmDraft }}
+              style={({ pressed }) => [styles.addBtn, { opacity: pressed ? 0.5 : 1 }]}
+            >
               <Text
                 style={[
-                  styles.metricVal,
-                  TABULAR_NUMS,
-                  { color: colors.text, fontFamily: FONT_NUMERIC },
+                  styles.addBtnText,
+                  { color: pmDraft ? colors.accent : colors.textMuted },
                 ]}
               >
-                {totals.cancelledCount}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* 2. Plan & App */}
-        <View style={styles.sectionBlock}>
-          <Text
-            style={[styles.outsideHeading, { color: colors.textSecondary }]}
-          >
-            Plan & app
-          </Text>
-          <View
-            style={[
-              styles.groupedCard,
-              { backgroundColor: colors.surface },
-              getCardElevation(isDark),
-            ]}
-          >
-            <View style={styles.paddedRow}>
-              <View style={styles.flexOne}>
-                <Text style={[styles.rowTitle, { color: colors.text }]}>
-                  {userIsPro ? 'Subtrak Pro' : 'Free plan'}
-                </Text>
-                <Text
-                  style={[
-                    styles.rowSub,
-                    TABULAR_NUMS,
-                    { color: colors.textSecondary },
-                  ]}
-                >
-                  {userIsPro
-                    ? 'All Pro features unlocked'
-                    : `${totals.activeCount} of ${FREE_ACTIVE_LIMIT} active subscriptions`}
-                </Text>
-              </View>
-              <Button
-                label="About Pro"
-                size="sm"
-                variant="secondary"
-                onPress={() => setProVisible(true)}
-              />
-            </View>
-
-            <HairlineDivider insetLeft={16} />
-
-            <View style={styles.paddedRow}>
-              <View style={styles.flexOne}>
-                <Text style={[styles.rowTitle, { color: colors.text }]}>
-                  Install on home screen
-                </Text>
-                <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
-                  Opens full screen and works offline
-                </Text>
-              </View>
-              <InstallButton compact label="Install" />
-            </View>
-          </View>
-        </View>
-
-        {/* 3. Preferences (Currency & Appearance) */}
-        <View style={styles.sectionBlock}>
-          <Text
-            style={[styles.outsideHeading, { color: colors.textSecondary }]}
-          >
-            Preferences
-          </Text>
-          <View
-            style={[
-              styles.groupedCard,
-              { backgroundColor: colors.surface },
-              getCardElevation(isDark),
-            ]}
-          >
-            <View style={styles.paddedBlock}>
-              <View style={styles.blockHeaderText}>
-                <Text style={[styles.rowTitle, { color: colors.text }]}>
-                  Home currency
-                </Text>
-                <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
-                  Totals show in this currency. Plans billed in another
-                  currency are converted with fixed exchange rates, not live
-                  ones, so treat those totals as estimates.
-                </Text>
-              </View>
-              <View style={styles.chipWrap}>
-                {CURRENCY_LIST.map((cur) => {
-                  const active = homeCurrency === cur.code;
-                  const chipHovered = hoveredRow === `cur-${cur.code}`;
-                  return (
-                    <Pressable
-                      key={cur.code}
-                      onPress={() => handleChangeCurrency(cur.code)}
-                      onHoverIn={() => setHoveredRow(`cur-${cur.code}`)}
-                      onHoverOut={() =>
-                        setHoveredRow((curr) =>
-                          curr === `cur-${cur.code}` ? null : curr
-                        )
-                      }
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      style={({ pressed }) => [
-                        styles.chip,
-                        {
-                          backgroundColor: active
-                            ? colors.accent
-                            : chipHovered
-                            ? colors.surfaceHover
-                            : colors.surfaceSubtle,
-                          borderColor: active
-                            ? colors.accent
-                            : chipHovered
-                            ? colors.borderStrong
-                            : colors.border,
-                          transform:
-                            pressed && !reducedMotion
-                              ? [{ scale: 0.97 }]
-                              : undefined,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          {
-                            fontFamily: FONT_NUMERIC,
-                            color: active ? colors.onAccent : colors.text,
-                          },
-                        ]}
-                      >
-                        {cur.symbol} {cur.code}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <HairlineDivider insetLeft={16} />
-
-            <View style={styles.paddedBlock}>
-              <Text style={[styles.rowTitle, { color: colors.text }]}>
-                Appearance
-              </Text>
-              <SegmentedControl
-                options={[
-                  { key: 'system', label: 'System' },
-                  { key: 'light', label: 'Light' },
-                  { key: 'dark', label: 'Dark' },
-                ]}
-                value={themePreference}
-                onChange={(next: ThemePreference) => setThemePreference(next)}
-                ariaLabel="Choose appearance mode"
-                style={styles.appearanceControl}
-                fullWidth
-              />
-            </View>
-          </View>
-        </View>
-
-        {/* 4. Payment Methods */}
-        <View style={styles.sectionBlock}>
-          <Text
-            style={[styles.outsideHeading, { color: colors.textSecondary }]}
-          >
-            Payment method tags
-          </Text>
-          <View
-            style={[
-              styles.cardPadded,
-              { backgroundColor: colors.surface },
-              getCardElevation(isDark),
-            ]}
-          >
-            <View style={styles.chipWrap}>
-              {paymentMethods.map((pm) => (
-                <View
-                  key={pm}
-                  style={[
-                    styles.tagChip,
-                    {
-                      backgroundColor: colors.surfaceSubtle,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.chipText, { color: colors.text }]}>
-                    {pm}
-                  </Text>
-                  <Pressable
-                    onPress={() => handleRemovePm(pm)}
-                    hitSlop={6}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Remove payment tag ${pm}`}
-                    style={({ pressed }) => [
-                      styles.tagRemoveBtn,
-                      pressed && { opacity: 0.65 },
-                    ]}
-                  >
-                    <AppIcon name="close" size={12} color={colors.textMuted} />
-                  </Pressable>
-                </View>
-              ))}
-            </View>
-            <View style={styles.addPmRow}>
-              <TextInput
-                value={newPm}
-                onChangeText={setNewPm}
-                onSubmitEditing={handleAddPm}
-                placeholder="e.g. Visa ••42"
-                placeholderTextColor={colors.textMuted}
-                accessibilityLabel="New payment method tag"
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: colors.surfaceSubtle,
-                    borderColor: colors.border,
-                    color: colors.text,
-                  },
-                ]}
-              />
-              <Button
-                label="Add"
-                size="sm"
-                onPress={handleAddPm}
-                variant="primary"
-              />
-            </View>
-          </View>
-        </View>
-
-        {/* 5. Data & Backup (straight dividers — zero curved corners) */}
-        <View style={styles.sectionBlock}>
-          <Text
-            style={[styles.outsideHeading, { color: colors.textSecondary }]}
-          >
-            Data & backup
-          </Text>
-          <View
-            style={[
-              styles.groupedCard,
-              { backgroundColor: colors.surface },
-              getCardElevation(isDark),
-            ]}
-          >
-            <Pressable
-              onPress={handleLoadDemo}
-              onHoverIn={() => setHoveredRow('demo')}
-              onHoverOut={() =>
-                setHoveredRow((curr) => (curr === 'demo' ? null : curr))
-              }
-              style={({ pressed }) => [
-                styles.actionRow,
-                {
-                  backgroundColor:
-                    pressed || hoveredRow === 'demo'
-                      ? colors.surfaceSubtle
-                      : 'transparent',
-                },
-              ]}
-              accessibilityRole="button"
-            >
-              <AppIcon
-                name="flask-outline"
-                size={16}
-                color={colors.textSecondary}
-              />
-              <Text style={[styles.actionBtnText, { color: colors.text }]}>
-                Load sample subscriptions
-              </Text>
-            </Pressable>
-
-            <HairlineDivider insetLeft={42} />
-
-            <Pressable
-              onPress={handleExportJson}
-              onHoverIn={() => setHoveredRow('export')}
-              onHoverOut={() =>
-                setHoveredRow((curr) => (curr === 'export' ? null : curr))
-              }
-              style={({ pressed }) => [
-                styles.actionRow,
-                {
-                  backgroundColor:
-                    pressed || hoveredRow === 'export'
-                      ? colors.surfaceSubtle
-                      : 'transparent',
-                },
-              ]}
-              accessibilityRole="button"
-            >
-              <AppIcon
-                name="download-outline"
-                size={16}
-                color={colors.textSecondary}
-              />
-              <Text style={[styles.actionBtnText, { color: colors.text }]}>
-                Export JSON backup
-              </Text>
-            </Pressable>
-
-            <HairlineDivider insetLeft={42} />
-
-            <Pressable
-              onPress={() => setResetDialogVisible(true)}
-              onHoverIn={() => setHoveredRow('reset')}
-              onHoverOut={() =>
-                setHoveredRow((curr) => (curr === 'reset' ? null : curr))
-              }
-              style={({ pressed }) => [
-                styles.actionRow,
-                {
-                  backgroundColor:
-                    pressed || hoveredRow === 'reset'
-                      ? colors.dangerSoft
-                      : 'transparent',
-                },
-              ]}
-              accessibilityRole="button"
-            >
-              <AppIcon name="trash-outline" size={16} color={colors.danger} />
-              <Text style={[styles.actionBtnText, { color: colors.danger }]}>
-                Reset local data
+                Add
               </Text>
             </Pressable>
           </View>
-        </View>
+        </ListSection>
+
+        <ListSection
+          header="Your data"
+          footer="Your list is stored only on this device. Save a backup before you delete it or move to another browser."
+        >
+          {canInstall ? (
+            <ListRow
+              icon="add-circle-outline"
+              title="Add to Home Screen"
+              subtitle="Opens full screen and works offline"
+              chevron
+              onPress={() => void triggerInstall()}
+            />
+          ) : null}
+          <ListRow
+            icon="download-outline"
+            tone="neutral"
+            title={Platform.OS === 'web' ? 'Download backup' : 'Export backup'}
+            subtitle="A .json file of every subscription"
+            onPress={() => void handleExport()}
+          />
+          <ListRow
+            icon="flask-outline"
+            tone="neutral"
+            title="Load sample subscriptions"
+            onPress={handleLoadDemo}
+          />
+          <ListRow
+            icon="trash-outline"
+            tone="danger"
+            destructive
+            title="Delete all data"
+            onPress={() => setResetDialogVisible(true)}
+          />
+        </ListSection>
+
+        <ListSection>
+          <ListRow
+            icon="compass-outline"
+            tone="neutral"
+            title="About Subtrak"
+            chevron
+            onPress={() => router.push('/')}
+            accessibilityHint="Opens the Subtrak home page"
+          />
+        </ListSection>
       </ScrollView>
 
-      <ProPreviewModal
-        visible={proVisible}
-        onClose={() => setProVisible(false)}
+      <ProPreviewModal visible={proVisible} onClose={() => setProVisible(false)} />
+
+      <CurrencyPickerSheet
+        visible={currencyVisible}
+        value={homeCurrency}
+        onChange={handleChangeCurrency}
+        onClose={() => setCurrencyVisible(false)}
       />
 
       <AlertDialog
         visible={resetDialogVisible}
-        title="Reset all local data?"
-        description="This permanently removes all tracked subscriptions, check-ins, and savings history from this device."
-        confirmLabel="Yes, clear data"
-        cancelLabel="Keep data"
+        title="Delete all data?"
+        description="This removes every subscription, check-in and cancelled plan from this device. You can’t get them back without a backup."
+        confirmLabel="Delete all data"
+        cancelLabel="Cancel"
         destructive
         onConfirm={handleConfirmReset}
         onCancel={() => setResetDialogVisible(false)}
@@ -648,222 +427,97 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     width: '100%',
-    maxWidth: 700,
+    maxWidth: 640,
     alignSelf: 'center',
-    paddingHorizontal: 20,
-    paddingBottom: 48,
-    gap: 20,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
+    paddingHorizontal: 16,
+    gap: 28,
   },
   title: {
-    fontSize: 24,
-    fontWeight: '700',
-    letterSpacing: -0.6,
+    paddingHorizontal: 4,
+    marginBottom: -12,
   },
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: RADIUS.inner,
-  },
-  bannerText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  bannerClose: {
-    width: 24,
-    height: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stashCard: {
+  keptCard: {
     borderRadius: RADIUS.outer,
-    borderWidth: 1,
-    padding: 18,
-    gap: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 4,
   },
-  stashTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  stashHeadlineBlock: {
-    gap: 2,
-  },
-  stashEyebrow: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  stashBig: {
-    fontSize: 30,
-    fontWeight: '700',
-    letterSpacing: -0.9,
-  },
-  equivPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-  },
-  equivText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  stashFooterStrip: {
-    borderTopWidth: 1,
-    paddingTop: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  stashCell: {
-    flex: 1,
-    gap: 2,
-  },
-  vDivider: {
-    width: 1,
-    height: 28,
-    marginHorizontal: 14,
-  },
-  metricLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  metricVal: {
-    fontSize: 16,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-  },
-  sectionBlock: {
-    gap: 8,
-  },
-  outsideHeading: {
-    fontSize: 13,
-    fontWeight: '600',
-    paddingHorizontal: 2,
-  },
-  groupedCard: {
-    borderRadius: RADIUS.outer,
-    overflow: 'hidden',
-  },
-  cardPadded: {
-    borderRadius: RADIUS.outer,
-    padding: 16,
-    gap: 12,
-  },
-  paddedRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    padding: 16,
-  },
-  paddedBlock: {
-    padding: 16,
-    gap: 12,
-  },
-  flexOne: {
-    flex: 1,
-    gap: 2,
-  },
-  blockHeaderText: {
-    gap: 2,
-  },
-  rowTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  rowSub: {
+  keptLabel: {
     fontSize: 13,
     lineHeight: 18,
+    fontFamily: FONT_SANS,
   },
-  chipWrap: {
+  keptFigureRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 7,
+    alignItems: 'baseline',
+    gap: 6,
   },
-  chip: {
-    minHeight: 36,
-    paddingHorizontal: 11,
-    justifyContent: 'center',
-    borderRadius: 9,
-    borderWidth: 1,
+  keptFigure: {
+    fontSize: 34,
+    lineHeight: 41,
+    fontWeight: '700',
+    fontFamily: FONT_SANS,
   },
-  tagChip: {
-    minHeight: 36,
-    paddingLeft: 11,
-    paddingRight: 5,
-    borderRadius: 9,
-    borderWidth: 1,
+  keptUnit: {
+    fontSize: 17,
+    fontFamily: FONT_SANS,
+  },
+  keptBody: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontFamily: FONT_SANS,
+  },
+  appearanceRow: {
+    minHeight: 50,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 14,
   },
-  tagRemoveBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
+  tile: {
+    width: 30,
+    height: 30,
+    borderRadius: 7,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  appearanceControl: {
-    maxWidth: 280,
-  },
-  segmentTrack: {
-    flexDirection: 'row',
-    height: 36,
-    maxWidth: 280,
-    borderRadius: RADIUS.segmentOuter,
-    padding: 3,
-    gap: 3,
-  },
-  segmentOption: {
+  rowTitle: {
     flex: 1,
-    borderRadius: RADIUS.segmentInner,
+    fontSize: 17,
+    lineHeight: 22,
+    fontFamily: FONT_SANS,
+  },
+  removeBtn: {
+    width: 28,
+    height: 28,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  segmentText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  addPmRow: {
+  addRow: {
+    minHeight: 46,
+    paddingLeft: 16,
+    paddingRight: 8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    maxWidth: 340,
   },
-  input: {
+  addInput: {
     flex: 1,
-    borderWidth: 1,
-    borderRadius: RADIUS.control,
-    paddingHorizontal: 12,
-    height: 36,
-    fontSize: 13,
+    height: 44,
+    fontSize: 17,
+    fontFamily: FONT_SANS,
   },
-  actionRow: {
-    flexDirection: 'row',
+  addBtn: {
+    minWidth: 44,
+    height: 44,
+    paddingHorizontal: 8,
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 13,
-    paddingHorizontal: 16,
+    justifyContent: 'center',
   },
-  actionBtnText: {
-    fontSize: 14,
-    fontWeight: '500',
+  addBtnText: {
+    fontSize: 17,
+    fontWeight: '600',
+    fontFamily: FONT_SANS,
   },
 });

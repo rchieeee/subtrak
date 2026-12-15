@@ -57,6 +57,8 @@ You are working on **Subtrak**, a privacy-first subscription tracker (Expo SDK 5
 - **Repetition**: each fact appears once per screen. No status dot-pills and no decorative badges.
 - **iOS patterns**: large titles, grouped cards without borders, hairline separators, plain-text nav buttons with a chevron, segmented controls with a white thumb, capsule small buttons.
 - **Copy**: plain, specific and honest. A button says exactly what it does ("Mark as cancelled"). No invented jargon.
+- **Landing hero copy is the owner's**: "Know before a subscription hits your card." and its sentence stay word for word. Improve everything around them.
+- **Lists and settings**: subscription rows and grouped settings rows follow `DESIGN.md` (one "when" line, no badges; `GroupedList` with icon tiles; a picker sheet for one-of-many choices).
 - **Accessibility**: hit targets ≥44pt, `accessibilityRole` and a label on every pressable, contrast ≥4.5:1, and every non-essential animation gated by `useReducedMotion()`.
 
 ### Trak

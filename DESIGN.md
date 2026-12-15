@@ -1,5 +1,5 @@
 ---
-version: 4.1
+version: 4.2
 name: Subtrak
 description: Apple-native design system. System font, iOS semantic colors, grouped inset lists, one green brand tint, honest copy, and Trak the cat.
 colors:
@@ -43,7 +43,9 @@ typography:
   large-title: { size: 34, weight: 700, line: 41 }
   section-title: { size: 20, weight: 700, line: 25 }
   headline: { size: 17, weight: 600 }
-  row-title: { size: 16, weight: 600, line: 21 }
+  row-title: { size: 17, weight: 600, line: 22 }   # lists of subscriptions
+  row-subtitle: { size: 15, weight: 400, line: 20 }
+  settings-row: { size: 17, weight: 400, line: 22 }  # grouped list rows
   body: { size: 15, weight: 400, line: 20 }
   footnote: { size: 13, weight: 400, line: 18 }
 radius:
@@ -86,9 +88,10 @@ Tokens live in `src/theme/theme.tsx`. Read colors only through `useTheme().color
 
 ## Layout and components
 
-- **Screens**: tab roots use a large title (34/700) at the top of the scroll
-  content, with an optional uppercase date eyebrow and one circular tinted `+`
-  action. Pushed screens use a 52pt nav bar: `‹ Back` in tint on the left
+- **Screens**: tab roots use a large title (34/700, `TYPE_RULES.h1`) at the top
+  of the scroll content, with an optional sentence-case date above it
+  ("Tuesday, December 15") and one circular tinted `+` (`AddCircleButton`).
+  The title scrolls with the content; nothing above the list is pinned. Pushed screens use a 52pt nav bar: `‹ Back` in tint on the left
   (`chevron-back`, 17 regular), centered 17/600 title, plain tint action on the
   right.
 - **Sections**: 20/700 section title in `label` color above a card, with an
@@ -96,16 +99,40 @@ Tokens live in `src/theme/theme.tsx`. Read colors only through `useTheme().color
 - **Cards**: white (`surface`) on `background`, radius 14, no border, no shadow
   on native. Rows are ≥60pt tall with 16pt horizontal padding, separated by
   hairline dividers inset past the leading icon.
+- **Subscription rows** (Overview "Coming up", Subscriptions, Calendar): 40pt
+  service icon; 17/600 name; one 15pt line under it saying when ("In 6 days",
+  "Trial ends in 2 days" in `warning`, "Cancelled Dec 1"); price 17/600 on the
+  right with the cycle ("Monthly") under it. No "Trial" badges, no payment
+  method, no middle-dot strings.
+- **Grouped settings lists** (`components/ui/GroupedList`): `ListSection` gives
+  the 13pt header and footer outside the card; `ListRow` is 17pt regular with an
+  optional 30pt icon tile (radius 7, glyph in `surface` color so it reads on
+  every tint in both appearances), a gray value, and a chevron when it opens
+  something. Tiles are `accent` by default, `textSecondary` for utilities and
+  `danger` for destructive rows. Use `plain` for rows without tiles. Explain a
+  setting in the section footer, not under the row.
+- **Choosing one value from many** (currency): a row with the current value and a
+  chevron that opens a checklist sheet (`CurrencyPickerSheet`). Never a wall of
+  chips.
+- **Search**: iOS search field, 40pt, filled with `surfaceStrong` (dark:
+  `surface`), placeholder "Search". Sort is plain tint text beside it.
 - **Buttons** (`components/ui/Button.tsx`): `primary`/`accent` are tint-filled,
   `secondary` uses the iOS gray fill (`rgba(118,118,128,0.12)`), `ghost` is
   plain tint text, `destructive-outline` is red text on gray fill. Small buttons
   are capsules; large ones are 50pt with 17pt semibold labels.
 - **Segmented controls**: white thumb on a translucent gray track (dark mode: gray
   thumb). Never a black selected state.
-- **Filter chips**: selected chips are tint-filled capsules with `onAccent` text.
+- **Filter chips**: capsules in a horizontal scroll; selected chips are
+  tint-filled with `onAccent` text. Only offer filters that match something
+  (Subscriptions shows the categories the person actually has).
 - **Tab bar**: floating frosted capsule, tint for the active tab.
-- **Calendar**: the selected day is a label-colored square (like Apple Calendar);
-  today is outlined in tint.
+- **Calendar**: the month sits in a card with "December **2026**" and plain tint
+  chevrons (no boxed buttons). Today's number is tint and bold; the selected day
+  is a filled tint circle. A charge day shows the service's icon under the
+  number, ringed in `warning` on a trial's last day. No legend, no weekly chart.
+  Below the card one list shows the whole month, or only the tapped day with
+  "Show all of December". Calendar reminders (.ics) exist on web only, so the
+  bell is hidden elsewhere.
 - **Text fields**: at least 44pt tall with 16px text. Smaller text makes iOS Safari
   zoom the whole page when the field is focused.
 - **Dates**: never ask people to type a date. Use `components/ui/DateField`: the
@@ -121,18 +148,26 @@ Tokens live in `src/theme/theme.tsx`. Read colors only through `useTheme().color
 
 ## Landing page
 
-`src/app/index.tsx` is one centered column (at most 680pt) that reads like an
-Apple support page, not a SaaS template:
+`src/app/index.tsx` reads like an Apple product page, not a SaaS template. The
+hero copy is the owner's and does not change: "Know before a subscription hits
+your card." / "Subtrak keeps a list of what you pay for, shows what charges
+next, and flags free trials before they turn into bills."
 
-1. Hero: Trak, one plain headline, one sentence, "Open Subtrak" and (web, not
-   installed) "Install the app", then a one-line footnote.
-2. A preview card of next charges, labeled as sample data.
-3. "What Subtrak does": a grouped list. Every line must be true of the app today.
-4. "What do you pay each month?": service chips (no per-chip prices), a running
-   monthly and yearly total, and a footnote that prices are typical and other
-   currencies use fixed rates.
-5. "Private by design", then a closing line with the free limit. Wide screens add
+1. Hero, alone on the first screen: Trak (entrance once, follows the pointer),
+   the headline, the sentence, "Open Subtrak" and (web, not installed) "Install
+   the app", then "Free. No account needed."
+2. "What do you pay each month?": the app's own Trak and spending dial
+   (`PeekingTrak` + `CycleArcCard`), driven by service chips and a currency
+   control. Trak's line adds the one figure the dial doesn't show (per day).
+   "Track these N in Subtrak" brings the picks into the app.
+3. "What Subtrak does": one row per feature, each beside a small piece of the
+   real UI built from real components (`components/landing/LandingVisuals`),
+   alternating sides on wide screens. Sample dates come from the visitor's
+   clock, never the build's. Every line must be true of the app today.
+4. "Private by design", then a closing line with the free limit. Wide screens add
    a QR code to open Subtrak on a phone.
+
+Nothing fades in on scroll; the hero's entrance is the page's one moment.
 
 No fake phone frames, sticky install bars, all-caps eyebrows, invented savings
 percentages, waitlists or "early-bird" pricing.
@@ -192,7 +227,10 @@ plain words: "ChatGPT Plus trial ends in 2 days, then bills $20.00."
 - Navigation: use `goBackOr()` from `lib/navigation.ts`, never bare
   `router.back()`, so deep-linked screens can still go back.
 - Features that only exist on one platform (such as `.ics` download on web) must
-  say so on the others, never fake success.
+  say so on the others or be hidden there, never fake success. Backups download a
+  .json file on web and open the share sheet on phones; the toast only confirms a
+  share that happened.
+- Calendar data comes from `getMonthCharges()` in `lib/calendarInsights.ts`.
 - Pro is not on sale. `ProPreviewModal` lists `PRO_FEATURES` as planned, and only
   things the free app does not already do. Never collect an email or say a spot is
   "reserved" without a server that receives it. When the free limit blocks an
