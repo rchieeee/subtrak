@@ -1,0 +1,201 @@
+/// <reference types="jest" />
+import {
+  canAddActiveSubscription,
+  FREE_ACTIVE_LIMIT,
+  isPro,
+} from '../entitlements';
+import {
+  addCycle,
+  calculateDashboardTotals,
+  calculateWorthIt,
+  convertCurrency,
+  formatCurrency,
+  getDaysUntil,
+  getNextBillingDate,
+  getOccurrencesInMonth,
+  normalizeToMonthly,
+  normalizeToYearly,
+} from '../money';
+import type { Subscription } from '../../types/subscription';
+
+function makeSub(overrides: Partial<Subscription> = {}): Subscription {
+  return {
+    id: 'sub_1',
+    name: 'Netflix',
+    amount: 15,
+    currency: 'USD',
+    cycleUnit: 'month',
+    cycleCount: 1,
+    nextBillingDate: '2026-12-20',
+    categoryId: 'entertainment',
+    paymentMethod: 'Visa',
+    reminderDaysBefore: 3,
+    isTrial: false,
+    status: 'active',
+    color: '#E50914',
+    iconText: 'N',
+    priceHistory: [],
+    usageCheckins: [],
+    createdAt: '2026-12-01T00:00:00Z',
+    updatedAt: '2026-12-01T00:00:00Z',
+    ...overrides,
+  };
+}
+
+describe('normalizeToMonthly and normalizeToYearly', () => {
+  test('handles standard monthly, quarterly, yearly, weekly, daily cycles', () => {
+    expect(normalizeToMonthly(10, 'month', 1)).toBeCloseTo(10, 4);
+    expect(normalizeToYearly(10, 'month', 1)).toBeCloseTo(120, 4);
+
+    expect(normalizeToMonthly(30, 'quarter', 1)).toBeCloseTo(10, 4);
+    expect(normalizeToYearly(30, 'quarter', 1)).toBeCloseTo(120, 4);
+
+    expect(normalizeToMonthly(120, 'year', 1)).toBeCloseTo(10, 4);
+    expect(normalizeToYearly(120, 'year', 1)).toBeCloseTo(120, 4);
+
+    expect(normalizeToYearly(10, 'week', 1)).toBeCloseTo(520, 4);
+    expect(normalizeToMonthly(10, 'week', 1)).toBeCloseTo((10 * 52) / 12, 4);
+
+    expect(normalizeToYearly(2, 'day', 1)).toBeCloseTo(730.5, 4);
+  });
+
+  test('handles custom cycleCount values', () => {
+    expect(normalizeToMonthly(20, 'month', 2)).toBeCloseTo(10, 4);
+    expect(normalizeToYearly(20, 'month', 2)).toBeCloseTo(120, 4);
+
+    expect(normalizeToYearly(14, 'day', 14)).toBeCloseTo(365.25, 4);
+  });
+});
+
+describe('date calculations and clamping', () => {
+  test('addCycle clamps month-end dates properly across regular and leap years', () => {
+    expect(addCycle('2026-01-31', 'month', 1)).toBe('2026-02-28');
+    expect(addCycle('2028-01-31', 'month', 1)).toBe('2028-02-29');
+    expect(addCycle('2026-12-31', 'quarter', 1)).toBe('2027-03-31');
+    expect(addCycle('2024-02-29', 'year', 1)).toBe('2025-02-28');
+    expect(addCycle('2026-12-13', 'week', 2)).toBe('2026-12-27');
+  });
+
+  test('getNextBillingDate rolls past dates forward to reference date or later', () => {
+    expect(getNextBillingDate('2026-10-15', 'month', 1, '2026-12-13')).toBe('2026-12-15');
+    expect(getNextBillingDate('2026-12-13', 'month', 1, '2026-12-13')).toBe('2026-12-13');
+    expect(getNextBillingDate('2026-12-01', 'week', 1, '2026-12-13')).toBe('2026-12-15');
+  });
+
+  test('getDaysUntil computes exact local calendar day deltas', () => {
+    expect(getDaysUntil('2026-12-13', '2026-12-13')).toBe(0);
+    expect(getDaysUntil('2026-12-14', '2026-12-13')).toBe(1);
+    expect(getDaysUntil('2026-12-11', '2026-12-13')).toBe(-2);
+  });
+
+  test('getOccurrencesInMonth lists weekly, monthly, and trial dates inside month', () => {
+    const weekly = makeSub({ nextBillingDate: '2026-12-06', cycleUnit: 'week' });
+    expect(getOccurrencesInMonth(weekly, 2026, 11)).toEqual([
+      '2026-12-06',
+      '2026-12-13',
+      '2026-12-20',
+      '2026-12-27',
+    ]);
+
+    const trial = makeSub({
+      isTrial: true,
+      trialEndsAt: '2026-12-16',
+      nextBillingDate: '2026-12-16',
+    });
+    expect(getOccurrencesInMonth(trial, 2026, 11)).toEqual(['2026-12-16']);
+  });
+});
+
+describe('currency conversion and formatting', () => {
+  test('converts and formats currencies cleanly', () => {
+    expect(convertCurrency(10, 'USD', 'USD')).toBe(10);
+    const php = convertCurrency(10, 'USD', 'PHP', { USD: 1, PHP: 58 });
+    expect(php).toBeCloseTo(580, 4);
+    expect(convertCurrency(580, 'PHP', 'USD', { USD: 1, PHP: 58 })).toBeCloseTo(10, 4);
+
+    expect(formatCurrency(15.49, 'USD')).toBe('$15.49');
+    expect(formatCurrency(1500, 'JPY')).toBe('¥1,500');
+  });
+});
+
+describe('dashboard totals, worth-it score, and entitlements', () => {
+  test('calculateDashboardTotals separates active spend, savings, and urgent trials', () => {
+    const subs: Subscription[] = [
+      makeSub({
+        id: '1',
+        name: 'Netflix',
+        amount: 15,
+        cycleUnit: 'month',
+        nextBillingDate: '2026-12-18',
+        categoryId: 'entertainment',
+      }),
+      makeSub({
+        id: '2',
+        name: 'Canva',
+        amount: 120,
+        cycleUnit: 'year',
+        nextBillingDate: '2026-12-25',
+        categoryId: 'ai_productivity',
+      }),
+      makeSub({
+        id: '3',
+        name: 'ChatGPT Trial',
+        amount: 20,
+        cycleUnit: 'month',
+        isTrial: true,
+        trialEndsAt: '2026-12-15',
+        nextBillingDate: '2026-12-15',
+        categoryId: 'ai_productivity',
+      }),
+      makeSub({
+        id: '4',
+        name: 'Gym',
+        amount: 35,
+        cycleUnit: 'month',
+        status: 'cancelled',
+        cancelledAt: '2026-12-10',
+        categoryId: 'fitness_health',
+      }),
+    ];
+
+    const totals = calculateDashboardTotals(subs, 'USD', '2026-12-13');
+    expect(totals.activeCount).toBe(3);
+    expect(totals.trialCount).toBe(1);
+    expect(totals.cancelledCount).toBe(1);
+    expect(totals.monthlyTotal).toBeCloseTo(15 + 10 + 20, 4);
+    expect(totals.yearlyTotal).toBeCloseTo(180 + 120 + 240, 4);
+    expect(totals.monthlySavings).toBeCloseTo(35, 4);
+    expect(totals.yearlySavings).toBeCloseTo(420, 4);
+    expect(totals.upcomingTrials).toHaveLength(1);
+    expect(totals.upcomingTrials[0].daysUntil).toBe(2);
+    expect(totals.categoryBreakdown[0].categoryId).toBe('ai_productivity');
+  });
+
+  test('calculateWorthIt computes usage cost per use and verdict', () => {
+    const unused = calculateWorthIt(20, [], '2026-12-13');
+    expect(unused.verdict).toBe('unused');
+    expect(unused.costPerUse).toBeNull();
+
+    const great = calculateWorthIt(
+      12,
+      Array.from({ length: 10 }, (_, idx) => ({
+        id: String(idx),
+        checkedInAt: '2026-12-10',
+      })),
+      '2026-12-13'
+    );
+    expect(great.verdict).toBe('great');
+    expect(great.costPerUse).toBeCloseTo(1.2, 4);
+  });
+
+  test('entitlement helpers enforce Free limit and unlimited Pro', () => {
+    const free = { plan: 'free' as const, expiresAt: null };
+    const pro = { plan: 'pro' as const, expiresAt: null };
+
+    expect(isPro(free)).toBe(false);
+    expect(isPro(pro)).toBe(true);
+    expect(canAddActiveSubscription(FREE_ACTIVE_LIMIT - 1, free)).toBe(true);
+    expect(canAddActiveSubscription(FREE_ACTIVE_LIMIT, free)).toBe(false);
+    expect(canAddActiveSubscription(50, pro)).toBe(true);
+  });
+});

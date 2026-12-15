@@ -1,0 +1,52 @@
+{
+  "familiar": {
+    "concept": "Jakob’s law",
+    "title": "Use familiar controls",
+    "description": "Make a setting look editable before anyone touches it.",
+    "principle": "People bring habits from other products. A visible value, a chevron and a familiar hit area tell them there’s a choice here. Match the controls already used in this project.",
+    "exception": "If permissions are read-only, plain text is appropriate. A chevron would promise an action people can’t take.",
+    "source": "Nielsen Norman Group · Consistency",
+    "href": "https://www.nngroup.com/articles/ten-usability-heuristics/",
+    "check": "Compare the control with one in a neighboring screen. Before opening it, can someone identify its current value, how to change it and whether it is editable?"
+  },
+  "recognition": {
+    "concept": "Recognition over recall",
+    "title": "Make choices recognizable",
+    "description": "Show what each role allows while someone chooses access.",
+    "principle": "A pencil can mean “edit this setting” or “give editing rights.” Pair the icon with the role name and put the permission summary where people make the choice.",
+    "exception": "For a familiar action like closing a dialog, an icon with an accessible name may be enough.",
+    "source": "Nielsen Norman Group · Usability heuristics",
+    "href": "https://www.nngroup.com/articles/ten-usability-heuristics/",
+    "check": "Use a new session with no previous context. Check that a person can explain what each choice grants without switching screens or memorizing an icon."
+  },
+  "disclosure": {
+    "concept": "Chunking, Hick’s law and working memory",
+    "title": "Reveal detail when it helps",
+    "description": "Show the storage total first. Unfold cleanup options on demand.",
+    "principle": "Keep related numbers together. Put the cleanup action inside its category so people can see exactly which files it affects. Leave the total visible as details open.",
+    "exception": "Keep required choices, fees and consequences in the main view. The number of visible options should reflect the task.",
+    "source": "Nielsen Norman Group · Progressive disclosure",
+    "href": "https://www.nngroup.com/articles/progressive-disclosure/",
+    "check": "Complete the common path with the secondary details closed. Expand one group and check that the total, selected values and consequences stay visible."
+  },
+  "priority": {
+    "concept": "Von Restorff effect",
+    "title": "Make priority obvious",
+    "description": "Give the price, billing period and decision a clear reading order.",
+    "principle": "A prominent number draws the eye. Keep its unit and billing terms close, then group the actions underneath. Use type size, weight and spacing so the order survives in grayscale.",
+    "exception": "Two equally valid choices can carry equal weight. Keep a decline action readable, even when another action is primary.",
+    "source": "W3C · Use of color",
+    "href": "https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html",
+    "check": "View the screen in grayscale and at a glance. Identify the main action, its cost and a way to decline without reading every line."
+  },
+  "reflow": {
+    "concept": "Aesthetic–usability effect and reflow",
+    "title": "Keep the layout useful under stress",
+    "description": "Give long titles room to wrap without pushing actions away.",
+    "principle": "Test a real long title alongside a short one. Let the text column shrink and wrap while reserving space for the action. Check the empty state and keyboard focus at narrow widths.",
+    "exception": "Truncation works for low-priority text when there’s a reliable way to see it in full. Keep the words that distinguish similar results visible.",
+    "source": "W3C · Reflow",
+    "href": "https://www.w3.org/WAI/WCAG22/Understanding/reflow.html",
+    "check": "Try the longest realistic translation at 320 CSS pixels and at 200% text zoom. Check the empty state and confirm the trailing action still fits and takes focus."
+  }
+}

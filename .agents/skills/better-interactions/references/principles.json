@@ -1,0 +1,72 @@
+{
+  "target": {
+    "concept": "Fitts’s law",
+    "title": "Keep the target still",
+    "description": "Let dock icons lift while their hit areas stay put.",
+    "principle": "Let a stable button receive pointer, touch and focus events. Move only the icon inside. Padding makes small artwork easier to hit without crowding its neighbors.",
+    "exception": "When a toolbar is dense, check the real boundaries at touch size. Overlapping invisible hit areas can trigger the wrong action.",
+    "source": "W3C · Target size",
+    "href": "https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html",
+    "check": "Move a pointer along the edges and tap between adjacent targets. Verify that the graphic can move without shifting the active area or activating a neighbor."
+  },
+  "reachable": {
+    "concept": "Input independence and tooltip timing",
+    "title": "Make every action reachable",
+    "description": "Add a calendar print by keyboard, touch or pointer.",
+    "principle": "Expose an action that can be discovered without hovering. Let a tap or key press open the same picker and return focus to the date on dismissal.",
+    "exception": "Hover can add a hint for a precise pointer. For a run of nearby tooltips, skip the initial delay after the first one and let people dismiss them.",
+    "source": "W3C · Content on hover or focus",
+    "href": "https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html",
+    "check": "Repeat the action with touch and a keyboard alone. Dismiss transient content with Escape and verify that focus returns to the opener."
+  },
+  "boundaries": {
+    "concept": "Rubber banding and scroll snap",
+    "title": "Make boundaries predictable",
+    "description": "Feel the limit as a destination snaps into place.",
+    "principle": "Offer gentle resistance at the limit and settle on meaningful positions. A tap route and keyboard controls let people reach the same result without a precise drag.",
+    "exception": "Free exploration, such as panning a map, usually needs a continuous range. Avoid snapping when it takes away useful positions.",
+    "source": "W3C · Dragging movements",
+    "href": "https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html",
+    "check": "Try the first and last positions with drag, tap and keyboard. Cancel a partial move and confirm the original order survives."
+  },
+  "validation": {
+    "concept": "Inline validation",
+    "title": "Help people fix errors",
+    "description": "Keep the error beside the field and preserve the rest of the form.",
+    "principle": "A brief alert can disappear before someone finds the problem. Connect the message to the field, explain the fix and keep the role they already chose.",
+    "exception": "Give people time to finish typing. Validate on submit, then clear the error as soon as the address is valid.",
+    "source": "W3C · Form notifications",
+    "href": "https://www.w3.org/WAI/tutorials/forms/notifications/",
+    "check": "Submit an incomplete form, correct only the marked field and submit again. Verify that all other values remain and the old error clears."
+  },
+  "acknowledge": {
+    "concept": "Change blindness and the Doherty threshold",
+    "title": "Acknowledge the action where it happened",
+    "description": "Show the difference between a tap and a saved star.",
+    "principle": "Put a visible response at the point of input right away. Distinguish the pending update from a confirmed save and announce the outcome without moving focus.",
+    "exception": "For a costly or irreversible action, wait for confirmation before claiming success. Keep a retry path available if saving fails.",
+    "source": "web.dev · Interaction responsiveness",
+    "href": "https://web.dev/articles/optimize-inp",
+    "check": "Simulate a slow response and press twice. The first press should have an immediate visible effect and only one request should commit. Check failure too."
+  },
+  "progress": {
+    "concept": "Goal gradient and labor illusion",
+    "title": "Show honest progress",
+    "description": "Compare an instant upload, a slow one and an interruption.",
+    "principle": "Skip loading decoration for fast work. For a real wait, show measured progress if you know the total. Otherwise name the pending task and keep its status current.",
+    "exception": "A skeleton helps when the shape of incoming content is predictable. Avoid inventing milestones or delaying a completed task to play an animation.",
+    "source": "Harvard Business School · Operational transparency",
+    "href": "https://www.hbs.edu/ris/Publication%20Files/Norton_Michael_The%20labor%20illusion%20How%20operational_f4269b70-3732-4fc4-8113-72d0c47533e0.pdf",
+    "check": "Simulate instant completion, unknown duration and a stalled request. Check that percentages reflect measured work and completed work is never held back."
+  },
+  "outcome": {
+    "concept": "Peak–end rule and recovery",
+    "title": "End with a clear outcome",
+    "description": "Give success a receipt and failure a way forward.",
+    "principle": "State what happened, what was affected and what the person can do next. Keep the amount and recipient visible after the animation ends, including on failure.",
+    "exception": "Use celebration sparingly. Repeated actions usually need a quiet confirmation. For ambiguous outcomes, check the actual status before offering a retry.",
+    "source": "Nielsen Norman Group · User control and recovery",
+    "href": "https://www.nngroup.com/articles/ten-usability-heuristics/",
+    "check": "After success, failure and a timeout, wait for decorative motion to end. Verify what changed, whether retry is safe and what the user can do next."
+  }
+}

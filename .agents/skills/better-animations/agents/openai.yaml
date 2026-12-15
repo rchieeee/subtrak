@@ -1,0 +1,4 @@
+interface:
+  display_name: "Better Animations"
+  short_description: "Design motion for changes in state, timing and focus"
+  default_prompt: "Use $better-animations to refine the timing of this transition and check rapid reversals and reduced motion."

@@ -1,0 +1,82 @@
+{
+  "repeat": {
+    "concept": "Frequency and direct feedback",
+    "title": "Skip motion that slows repetition",
+    "description": "Keep the active track in step with every arrow press.",
+    "principle": "People use the highlight to decide when to stop pressing. Move it immediately on repeated input and keep the selected track visible as the list filters.",
+    "exception": "A one-time panel entrance can help someone locate a new group of results. Skip replaying it on each keystroke.",
+    "source": "Emil Kowalski · Good vs great animations",
+    "href": "https://emilkowal.ski/ui/good-vs-great-animations",
+    "check": "Hold an arrow key through a list, release and immediately press Enter. Verify that the committed choice matches the row that was visibly active."
+  },
+  "timing": {
+    "concept": "Duration and easing",
+    "title": "Match timing to the action",
+    "description": "Feel how an entrance, a move and an exit pick up speed.",
+    "principle": "A fast start acknowledges the request. Ease out as a surface arrives, ease both ends when it moves between positions, and let a departing object accelerate out of view.",
+    "exception": "A short reversal toward a trigger can feel clearer than an accelerating exit. Shorten tiny movements and keep direct manipulation tied to the pointer.",
+    "source": "Carbon · Motion",
+    "href": "https://carbondesignsystem.com/elements/motion/overview/",
+    "check": "Open, switch, then dismiss a surface quickly. The response should start on input, the travel should settle at its target and dismissal should yield immediately."
+  },
+  "origin": {
+    "concept": "Origin awareness",
+    "title": "Open from the trigger",
+    "description": "Anchor the menu to its button, even when it opens upward.",
+    "principle": "A fixed top origin leaves a moving gap when the menu opens upward. Set the origin after placement so the nearest edge stays attached. A small scale change keeps the labels legible.",
+    "exception": "When reduced motion is on, show the final position immediately. The menu should still line up with its trigger.",
+    "source": "Emil Kowalski · Practical animation tips",
+    "href": "https://emilkowal.ski/ui/7-practical-animation-tips",
+    "check": "Open the same menu near both viewport edges. Check that the gap beside the trigger stays stable after a placement flip and the final position works with motion disabled."
+  },
+  "continuity": {
+    "concept": "Shared elements and morphing",
+    "title": "Keep the same object in view",
+    "description": "Follow a search field as it grows into a city picker.",
+    "principle": "Carry a recognizable part of the control through the transition. Keeping one icon and one label visible helps people see where the larger surface came from.",
+    "exception": "When two states have unrelated content, a short fade or immediate swap usually explains the change better.",
+    "source": "Apple · Designing fluid interfaces",
+    "href": "https://developer.apple.com/videos/play/wwdc2018/803/",
+    "check": "Follow one visual anchor through opening and closing. Look for duplicated icons, disappearing focus or a label that stretches during the transition."
+  },
+  "values": {
+    "concept": "Rolling numbers and in-place swaps",
+    "title": "Update values in place",
+    "description": "Roll the digits and keep the unit and copy action still.",
+    "principle": "Reserve space for the widest expected value and use tabular figures. Let the changing digits show direction. Swap confirmation icons in a fixed box and announce the final value once.",
+    "exception": "For rapidly updating data, immediate replacement can be easier to read. Keep decorative digit frames out of screen reader announcements.",
+    "source": "W3C · Status messages",
+    "href": "https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html",
+    "check": "Change 99 to 100 and back. Check that the unit and adjacent control stay in place. Inspect the accessible value for a single current reading."
+  },
+  "groups": {
+    "concept": "Staggering and choreography",
+    "title": "Guide attention in groups",
+    "description": "Let a long inbox arrive as quickly as a short one.",
+    "principle": "Stagger the first few items in reading order, then cap the combined delay. Make every action available as soon as its content is ready.",
+    "exception": "For frequent updates, leave existing rows still. A single new badge may be enough to signal a change.",
+    "source": "Carbon · Motion choreography",
+    "href": "https://carbondesignsystem.com/elements/motion/overview/",
+    "check": "Compare three items with thirty. Try the last visible item immediately and verify that earlier items stay still on incremental updates."
+  },
+  "weight": {
+    "concept": "Anticipation, arcs and squash and stretch",
+    "title": "Show weight with restraint",
+    "description": "Use lift, tilt and shadow to make a ticket feel held.",
+    "principle": "A slight compression marks contact. A wider, softer shadow suggests lift. Match the tilt and release to the gesture so the object feels connected to the finger.",
+    "exception": "Save anticipation, arcs and squash for a physical gesture that benefits from them. Frequent buttons often need only a change in tone.",
+    "source": "Emil Kowalski · Press feedback",
+    "href": "https://emilkowal.ski/ui/7-practical-animation-tips",
+    "check": "Press, hold, move outside the control and cancel. Verify the graphic returns to rest without activating the action or moving its target."
+  },
+  "interrupt": {
+    "concept": "Interruptible motion",
+    "title": "Let motion change direction",
+    "description": "Reverse an expanding panel from wherever it is now.",
+    "principle": "Retarget from the current size and position. Cancel obsolete completion callbacks so an old exit can’t hide content someone just reopened.",
+    "exception": "Keep a committed operation separate from its transition. Reopening a panel should never resubmit a request.",
+    "source": "Apple · Interruptible interactions",
+    "href": "https://developer.apple.com/videos/play/wwdc2018/803/",
+    "check": "Toggle three times before the first transition ends. Verify that the final position, focus and expanded state agree with the last input."
+  }
+}

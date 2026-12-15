@@ -1,0 +1,4 @@
+interface:
+  display_name: "Better Interactions"
+  short_description: "Make actions reachable and help people recover"
+  default_prompt: "Use $better-interactions to check this flow on touch and keyboard, including waiting, failure and recovery."

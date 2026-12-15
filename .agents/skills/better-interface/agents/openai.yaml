@@ -1,0 +1,4 @@
+interface:
+  display_name: "Better Interface"
+  short_description: "Make choices, hierarchy and layouts easier to read"
+  default_prompt: "Use $better-interface to clarify the main action and test how this screen adapts to longer content."
