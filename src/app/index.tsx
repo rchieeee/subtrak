@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import React, { useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Platform,
   Pressable,
@@ -11,7 +11,16 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandLogo } from '../components/BrandLogo';
+import { CycleArcCard } from '../components/CycleArcCard';
 import { InstallButton } from '../components/InstallButton';
+import {
+  CalendarVisual,
+  KeptVisual,
+  ListVisual,
+  TrialVisual,
+  WorthVisual,
+} from '../components/landing/LandingVisuals';
+import { PeekingTrak } from '../components/PeekingTrak';
 import { QRCodeBox } from '../components/QRCodeBox';
 import { ServiceBadge } from '../components/ServiceBadge';
 import { SubtrakMascot } from '../components/SubtrakMascot';
@@ -26,20 +35,24 @@ import { SERVICE_TEMPLATES } from '../data/templates';
 import { FREE_ACTIVE_LIMIT } from '../lib/entitlements';
 import { tapFeedback } from '../lib/haptics';
 import {
+  calculateDashboardTotals,
   convertCurrency,
   formatCurrency,
+  getTodayLocalDateString,
   normalizeToMonthly,
-  normalizeToYearly,
 } from '../lib/money';
+import {
+  buildPreviewSubscriptions,
+  getTrakOnboardingState,
+  getTrakPokeReply,
+} from '../lib/onboardingPreview';
 import { getShareableAppUrl } from '../lib/pwa';
 import { useSubscriptionStore } from '../store/useSubscriptionStore';
 import {
   FONT_DISPLAY,
-  FONT_NUMERIC,
   FONT_SANS,
   getCardElevation,
   RADIUS,
-  TABULAR_NUMS,
   useTheme,
   Z_INDEX,
 } from '../theme/theme';
@@ -66,47 +79,31 @@ const CALCULATOR_IDS = [
 
 const DEFAULT_PICKS = ['netflix', 'youtube-premium', 'icloud-plus'];
 
-/** Sample rows for the preview card. Relative labels keep static export stable. */
-const PREVIEW_ROWS: {
-  templateId: string;
-  when: string;
-  isTrial?: boolean;
-}[] = [
-  { templateId: 'chatgpt-plus', when: 'Trial ends in 2 days', isTrial: true },
-  { templateId: 'netflix', when: 'In 4 days' },
-  { templateId: 'spotify', when: 'In 9 days' },
-];
+type FeatureVisual = 'list' | 'trial' | 'calendar' | 'kept' | 'worth';
 
-type Tone = 'neutral' | 'warning' | 'accent';
-
-const FEATURES: { icon: AppIconName; tone: Tone; title: string; body: string }[] = [
+const FEATURES: { visual: FeatureVisual; title: string; body: string }[] = [
   {
-    icon: 'layers-outline',
-    tone: 'neutral',
+    visual: 'list',
     title: 'Everything you pay for, in one list',
     body: `Pick from ${SERVICE_TEMPLATES.length} services with the price and cancel page already filled in, or add your own.`,
   },
   {
-    icon: 'hourglass-outline',
-    tone: 'warning',
+    visual: 'trial',
     title: 'Free trials, flagged early',
     body: 'A trial shows up days before it ends, with what it will charge once it does.',
   },
   {
-    icon: 'calendar-outline',
-    tone: 'neutral',
+    visual: 'calendar',
     title: 'A calendar of charges',
     body: 'See which days money leaves your account. On the web, you can add a reminder to your own calendar.',
   },
   {
-    icon: 'checkmark-circle-outline',
-    tone: 'accent',
+    visual: 'kept',
     title: 'Money you kept',
     body: 'Mark a plan as cancelled and Subtrak adds up what you no longer pay each year.',
   },
   {
-    icon: 'speedometer-outline',
-    tone: 'neutral',
+    visual: 'worth',
     title: 'Is it worth it?',
     body: 'Log each time you use a service to see what every use really costs.',
   },
@@ -130,6 +127,8 @@ const PRIVACY: { icon: AppIconName; title: string; body: string }[] = [
   },
 ];
 
+const POKE_MS = 3200;
+
 const emptySubscribe = () => () => {};
 
 function useIsHydrated(): boolean {
@@ -142,10 +141,12 @@ function useIsHydrated(): boolean {
 
 export default function LandingPage() {
   const { colors, isDark } = useTheme();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const hydrated = useIsHydrated();
   const isWide = hydrated && width >= 768;
+  // Dates in the demo and visuals come from the visitor's clock, never the build's.
+  const today = hydrated ? getTodayLocalDateString() : null;
   const { isInstalled, installState } = usePwaInstall();
   const canInstall =
     Platform.OS === 'web' && !isInstalled && installState !== 'native-app';
@@ -157,6 +158,17 @@ export default function LandingPage() {
 
   const [currency, setCurrency] = useState<CurrencyCode>('USD');
   const [picked, setPicked] = useState<string[]>(DEFAULT_PICKS);
+  const [periodView, setPeriodView] = useState<'monthly' | 'yearly'>('monthly');
+  const [pokeCount, setPokeCount] = useState(0);
+  const [pokeActive, setPokeActive] = useState(false);
+  const pokeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (pokeTimer.current) clearTimeout(pokeTimer.current);
+    },
+    []
+  );
 
   const calculatorTemplates = useMemo(
     () =>
@@ -165,72 +177,182 @@ export default function LandingPage() {
       ).filter((t): t is NonNullable<typeof t> => Boolean(t)),
     []
   );
+  const pickedTemplates = useMemo(
+    () => calculatorTemplates.filter((t) => picked.includes(t.id)),
+    [calculatorTemplates, picked]
+  );
 
-  const previewRows = useMemo(
+  const previewSubs = useMemo(
+    () => (today ? buildPreviewSubscriptions(pickedTemplates, today) : []),
+    [pickedTemplates, today]
+  );
+  const previewTotals = useMemo(
+    () => calculateDashboardTotals(previewSubs, currency),
+    [previewSubs, currency]
+  );
+  const monthlyUsd = useMemo(
     () =>
-      PREVIEW_ROWS.map((row) => {
-        const tpl = SERVICE_TEMPLATES.find((t) => t.id === row.templateId);
-        return tpl ? { ...row, tpl } : null;
-      }).filter((r): r is NonNullable<typeof r> => Boolean(r)),
-    []
+      pickedTemplates.reduce(
+        (sum, t) =>
+          sum +
+          normalizeToMonthly(
+            convertCurrency(t.defaultAmount, t.defaultCurrency, 'USD'),
+            t.defaultCycleUnit,
+            t.defaultCycleCount
+          ),
+        0
+      ),
+    [pickedTemplates]
   );
-  const previewTotal = previewRows.reduce(
-    (sum, r) => sum + r.tpl.defaultAmount,
-    0
-  );
+  const trak = getTrakOnboardingState({
+    selectedCount: picked.length,
+    monthlyTotal: previewTotals.monthlyTotal,
+    yearlyTotal: previewTotals.yearlyTotal,
+    homeCurrency: currency,
+    monthlyUsdEquivalent: monthlyUsd,
+  });
+  const trakMessage = pokeActive
+    ? getTrakPokeReply(picked.length, pokeCount)
+    : trak.caption;
 
-  const totals = useMemo(() => {
-    let monthly = 0;
-    let yearly = 0;
-    for (const tpl of calculatorTemplates) {
-      if (!picked.includes(tpl.id)) continue;
-      const amount = convertCurrency(
-        tpl.defaultAmount,
-        tpl.defaultCurrency,
-        currency
-      );
-      monthly += normalizeToMonthly(
-        amount,
-        tpl.defaultCycleUnit,
-        tpl.defaultCycleCount
-      );
-      yearly += normalizeToYearly(
-        amount,
-        tpl.defaultCycleUnit,
-        tpl.defaultCycleCount
-      );
-    }
-    return { monthly, yearly };
-  }, [calculatorTemplates, picked, currency]);
+  const pokeTrak = () => {
+    setPokeCount((n) => n + 1);
+    setPokeActive(true);
+    if (pokeTimer.current) clearTimeout(pokeTimer.current);
+    pokeTimer.current = setTimeout(() => setPokeActive(false), POKE_MS);
+  };
 
   const togglePick = (id: string) => {
     tapFeedback();
+    setPokeActive(false);
     setPicked((prev) =>
       prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]
     );
   };
 
   const trackPicked = () => {
-    const chosen = calculatorTemplates.filter((t) => picked.includes(t.id));
     setHomeCurrency(currency);
-    if (chosen.length > 0) addBulkFromTemplates(chosen, currency);
+    if (pickedTemplates.length > 0) addBulkFromTemplates(pickedTemplates, currency);
     router.push('/app');
   };
 
   const openApp = () => router.push('/app');
-
-  const toneColor = (tone: Tone) =>
-    tone === 'warning'
-      ? colors.warning
-      : tone === 'accent'
-      ? colors.accent
-      : colors.textSecondary;
 
   const card = [
     styles.card,
     { backgroundColor: colors.surface },
     getCardElevation(isDark),
   ];
+
+  const heroMinHeight = hydrated
+    ? Math.max(480, height - insets.top - 52 - 24)
+    : undefined;
+
+  const renderVisual = (visual: FeatureVisual) => {
+    switch (visual) {
+      case 'list':
+        return <ListVisual />;
+      case 'trial':
+        return today ? <TrialVisual today={today} /> : <View style={styles.visualHold} />;
+      case 'calendar':
+        return today ? <CalendarVisual today={today} /> : <View style={styles.visualHold} />;
+      case 'kept':
+        return <KeptVisual />;
+      case 'worth':
+        return <WorthVisual />;
+    }
+  };
+
+  const chips = (
+    <View style={styles.chips}>
+      {calculatorTemplates.map((tpl) => {
+        const selected = picked.includes(tpl.id);
+        const price = formatCurrency(
+          convertCurrency(tpl.defaultAmount, tpl.defaultCurrency, currency),
+          currency
+        );
+        return (
+          <Pressable
+            key={tpl.id}
+            onPress={() => togglePick(tpl.id)}
+            hitSlop={4}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: selected }}
+            accessibilityLabel={`${tpl.name}, ${price}`}
+            style={({ pressed }) => [
+              styles.chip,
+              {
+                backgroundColor: selected ? colors.accent : colors.surface,
+                transform: [{ scale: pressed ? 0.97 : 1 }],
+              },
+              !selected && getCardElevation(isDark),
+            ]}
+          >
+            <ServiceBadge
+              templateId={tpl.id}
+              iconText={tpl.monogram}
+              color={tpl.color}
+              name={tpl.name}
+              size={20}
+            />
+            <Text
+              style={[
+                styles.chipName,
+                { color: selected ? colors.onAccent : colors.text },
+              ]}
+            >
+              {tpl.name}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+
+  const preview = today ? (
+    <PeekingTrak
+      mood={trak.mood}
+      pillText={trak.statusPill}
+      message={trakMessage}
+      tone={trak.tone}
+      compact={!isWide}
+      onInteract={pokeTrak}
+    >
+      <CycleArcCard
+        subscriptions={previewSubs}
+        totals={previewTotals}
+        homeCurrency={currency}
+        userIsPro={false}
+        periodView={periodView}
+        onChangePeriod={setPeriodView}
+        isPreview
+        compact={!isWide}
+      />
+    </PeekingTrak>
+  ) : (
+    <View style={styles.previewHold} />
+  );
+
+  const trackButton = (
+    <Button
+      label={
+        picked.length > 0
+          ? `Track ${picked.length === 1 ? 'this' : `these ${picked.length}`} in Subtrak`
+          : 'Open Subtrak'
+      }
+      variant="primary"
+      size="lg"
+      fullWidth
+      onPress={trackPicked}
+    />
+  );
+
+  const priceNote = (
+    <Text style={[styles.caption, { color: colors.textSecondary }]}>
+      Typical US prices; yours may differ. Other currencies use fixed exchange
+      rates, not live ones.
+    </Text>
+  );
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
@@ -249,17 +371,19 @@ export default function LandingPage() {
         style={styles.scroll}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingTop: insets.top + 56, paddingBottom: insets.bottom + 24 },
+          isWide && styles.scrollContentWide,
+          { paddingTop: insets.top + 52, paddingBottom: insets.bottom + 24 },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Hero */}
-        <View style={[styles.hero, isWide && styles.heroWide]}>
+        {/* Hero: alone on the first screen */}
+        <View style={[styles.hero, { minHeight: heroMinHeight }]}>
           <SubtrakMascot
             mood="calm"
-            size={isWide ? 96 : 84}
+            size={isWide ? 104 : 88}
             interactive
             trackCursor
+            animateEntrance
           />
           <Text
             accessibilityRole="header"
@@ -303,119 +427,51 @@ export default function LandingPage() {
           </Text>
         </View>
 
-        {/* Preview */}
+        {/* Try it: the app's own Trak and spending dial, driven by the chips */}
         <View style={styles.section}>
-          <View style={card}>
-            {previewRows.map((row, idx) => (
-              <React.Fragment key={row.templateId}>
-                {idx > 0 ? <HairlineDivider insetLeft={60} /> : null}
-                <View style={styles.row}>
-                  <ServiceBadge
-                    templateId={row.tpl.id}
-                    iconText={row.tpl.monogram}
-                    color={row.tpl.color}
-                    name={row.tpl.name}
-                    size={32}
-                  />
-                  <View style={styles.rowText}>
-                    <Text
-                      numberOfLines={1}
-                      style={[styles.rowTitle, { color: colors.text }]}
-                    >
-                      {row.tpl.name}
-                    </Text>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.rowSub,
-                        {
-                          color: row.isTrial
-                            ? colors.warning
-                            : colors.textSecondary,
-                        },
-                      ]}
-                    >
-                      {row.when}
-                    </Text>
-                  </View>
-                  <Text
-                    style={[
-                      styles.rowAmount,
-                      TABULAR_NUMS,
-                      { color: colors.text, fontFamily: FONT_NUMERIC },
-                    ]}
-                  >
-                    {formatCurrency(row.tpl.defaultAmount, 'USD')}
-                  </Text>
-                </View>
-              </React.Fragment>
-            ))}
-            <HairlineDivider />
-            <View style={styles.totalRow}>
-              <Text style={[styles.totalLabel, { color: colors.textSecondary }]}>
-                Next 10 days
-              </Text>
-              <Text
-                style={[
-                  styles.totalAmount,
-                  TABULAR_NUMS,
-                  { color: colors.text, fontFamily: FONT_NUMERIC },
-                ]}
-              >
-                {formatCurrency(previewTotal, 'USD')}
-              </Text>
+          <View style={[styles.sectionHead, isWide && styles.sectionHeadWide]}>
+            <Text
+              accessibilityRole="header"
+              style={[
+                styles.sectionTitle,
+                isWide && styles.sectionTitleWide,
+                { color: colors.text },
+              ]}
+            >
+              What do you pay each month?
+            </Text>
+            <Text
+              style={[
+                styles.sectionBody,
+                isWide && styles.sectionBodyWide,
+                { color: colors.textSecondary },
+              ]}
+            >
+              Tap the services you have. You can bring them straight into
+              Subtrak.
+            </Text>
+          </View>
+
+          {isWide ? (
+            <View style={styles.demoWide}>
+              <View style={styles.demoPicker}>
+                <SegmentedControl
+                  options={QUICK_CURRENCIES.map((code) => ({ key: code, label: code }))}
+                  value={currency}
+                  onChange={setCurrency}
+                  ariaLabel="Currency"
+                  size="sm"
+                  fullWidth
+                />
+                {chips}
+                {trackButton}
+                {priceNote}
+              </View>
+              <View style={styles.demoPreview}>{preview}</View>
             </View>
-          </View>
-          <Text style={[styles.caption, { color: colors.textSecondary }]}>
-            Sample data, shown the way Subtrak lists your next charges.
-          </Text>
-        </View>
-
-        {/* Features */}
-        <View style={styles.section}>
-          <Text
-            accessibilityRole="header"
-            style={[styles.sectionTitle, { color: colors.text }]}
-          >
-            What Subtrak does
-          </Text>
-          <View style={card}>
-            {FEATURES.map((f, idx) => (
-              <React.Fragment key={f.title}>
-                {idx > 0 ? <HairlineDivider insetLeft={56} /> : null}
-                <View style={styles.featureRow}>
-                  <View style={styles.featureIcon}>
-                    <AppIcon name={f.icon} size={22} color={toneColor(f.tone)} />
-                  </View>
-                  <View style={styles.rowText}>
-                    <Text style={[styles.featureTitle, { color: colors.text }]}>
-                      {f.title}
-                    </Text>
-                    <Text
-                      style={[styles.featureBody, { color: colors.textSecondary }]}
-                    >
-                      {f.body}
-                    </Text>
-                  </View>
-                </View>
-              </React.Fragment>
-            ))}
-          </View>
-        </View>
-
-        {/* Calculator */}
-        <View style={styles.section}>
-          <Text
-            accessibilityRole="header"
-            style={[styles.sectionTitle, { color: colors.text }]}
-          >
-            What do you pay each month?
-          </Text>
-          <Text style={[styles.sectionBody, { color: colors.textSecondary }]}>
-            Tap the services you have. You can bring them straight into Subtrak.
-          </Text>
-          <View style={card}>
-            <View style={styles.calcBody}>
+          ) : (
+            <View style={styles.demoStack}>
+              {preview}
               <SegmentedControl
                 options={QUICK_CURRENCIES.map((code) => ({ key: code, label: code }))}
                 value={currency}
@@ -424,117 +480,97 @@ export default function LandingPage() {
                 size="sm"
                 fullWidth
               />
-              <View style={styles.chips}>
-                {calculatorTemplates.map((tpl) => {
-                  const selected = picked.includes(tpl.id);
-                  const price = formatCurrency(
-                    convertCurrency(tpl.defaultAmount, tpl.defaultCurrency, currency),
-                    currency
-                  );
-                  return (
-                    <Pressable
-                      key={tpl.id}
-                      onPress={() => togglePick(tpl.id)}
-                      hitSlop={4}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: selected }}
-                      accessibilityLabel={`${tpl.name}, ${price}`}
-                      style={({ pressed }) => [
-                        styles.chip,
-                        {
-                          backgroundColor: selected
-                            ? colors.accent
-                            : colors.surfaceSubtle,
-                          opacity: pressed ? 0.7 : 1,
-                        },
-                      ]}
-                    >
-                      <ServiceBadge
-                        templateId={tpl.id}
-                        iconText={tpl.monogram}
-                        color={tpl.color}
-                        name={tpl.name}
-                        size={20}
-                      />
-                      <Text
-                        style={[
-                          styles.chipName,
-                          { color: selected ? colors.onAccent : colors.text },
-                        ]}
-                      >
-                        {tpl.name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              {chips}
+              {trackButton}
+              {priceNote}
             </View>
-            <HairlineDivider />
-            <View style={[styles.calcFooter, isWide && styles.calcFooterWide]}>
-              <View accessibilityLiveRegion="polite">
-                <Text
-                  style={[
-                    styles.calcMonthly,
-                    TABULAR_NUMS,
-                    { color: colors.text, fontFamily: FONT_NUMERIC },
-                  ]}
-                >
-                  {formatCurrency(totals.monthly, currency)}
-                  <Text style={[styles.calcUnit, { color: colors.textSecondary }]}>
-                    {' '}a month
-                  </Text>
-                </Text>
-                <Text
-                  style={[
-                    styles.calcYearly,
-                    TABULAR_NUMS,
-                    { color: colors.textSecondary },
-                  ]}
-                >
-                  {formatCurrency(totals.yearly, currency)} a year
-                </Text>
-              </View>
-              <Button
-                label={
-                  picked.length > 0
-                    ? `Track ${picked.length === 1 ? 'this' : `these ${picked.length}`} in Subtrak`
-                    : 'Open Subtrak'
-                }
-                variant="primary"
-                size="lg"
-                fullWidth={!isWide}
-                onPress={trackPicked}
-              />
-            </View>
-          </View>
-          <Text style={[styles.caption, { color: colors.textSecondary }]}>
-            Typical US prices; yours may differ. Other currencies use fixed
-            exchange rates, not live ones.
+          )}
+        </View>
+
+        {/* What it does: one row per feature, each with the real thing */}
+        <View style={styles.section}>
+          <Text
+            accessibilityRole="header"
+            style={[
+              styles.sectionTitle,
+              isWide && styles.sectionTitleWide,
+              isWide && styles.centered,
+              { color: colors.text },
+            ]}
+          >
+            What Subtrak does
           </Text>
+          <View style={[styles.features, isWide && styles.featuresWide]}>
+            {FEATURES.map((f, idx) => (
+              <View
+                key={f.title}
+                style={[
+                  styles.featureRow,
+                  isWide && styles.featureRowWide,
+                  isWide && idx % 2 === 1 && styles.featureRowReverse,
+                ]}
+              >
+                <View style={[styles.featureCopy, isWide && styles.featureCopyWide]}>
+                  <Text
+                    accessibilityRole="header"
+                    style={[
+                      styles.featureTitle,
+                      isWide && styles.featureTitleWide,
+                      { color: colors.text },
+                    ]}
+                  >
+                    {f.title}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.featureBody,
+                      isWide && styles.featureBodyWide,
+                      { color: colors.textSecondary },
+                    ]}
+                  >
+                    {f.body}
+                  </Text>
+                </View>
+                <View style={[styles.featureVisual, isWide && styles.featureVisualWide]}>
+                  {renderVisual(f.visual)}
+                </View>
+              </View>
+            ))}
+          </View>
         </View>
 
         {/* Privacy */}
         <View style={styles.section}>
           <Text
             accessibilityRole="header"
-            style={[styles.sectionTitle, { color: colors.text }]}
+            style={[
+              styles.sectionTitle,
+              isWide && styles.sectionTitleWide,
+              isWide && styles.centered,
+              { color: colors.text },
+            ]}
           >
             Private by design
           </Text>
-          <View style={card}>
+          <View style={[isWide ? styles.privacyWide : card]}>
             {PRIVACY.map((p, idx) => (
               <React.Fragment key={p.title}>
-                {idx > 0 ? <HairlineDivider insetLeft={56} /> : null}
-                <View style={styles.featureRow}>
-                  <View style={styles.featureIcon}>
-                    <AppIcon name={p.icon} size={22} color={colors.textSecondary} />
+                {!isWide && idx > 0 ? <HairlineDivider insetLeft={56} /> : null}
+                <View
+                  style={[
+                    styles.privacyItem,
+                    isWide && [styles.privacyItemWide, ...card],
+                  ]}
+                >
+                  <View style={styles.privacyIcon}>
+                    <AppIcon name={p.icon} size={22} color={colors.accent} />
                   </View>
                   <View style={styles.rowText}>
-                    <Text style={[styles.featureTitle, { color: colors.text }]}>
+                    <Text style={[styles.privacyTitle, { color: colors.text }]}>
                       {p.title}
                     </Text>
                     <Text
-                      style={[styles.featureBody, { color: colors.textSecondary }]}
+                      style={[styles.privacyBody, { color: colors.textSecondary }]}
                     >
                       {p.body}
                     </Text>
@@ -550,7 +586,11 @@ export default function LandingPage() {
           <View style={styles.closingCopy}>
             <Text
               accessibilityRole="header"
-              style={[styles.closingTitle, { color: colors.text }]}
+              style={[
+                styles.closingTitle,
+                isWide && styles.sectionTitleWide,
+                { color: colors.text },
+              ]}
             >
               Free for up to {FREE_ACTIVE_LIMIT} subscriptions.
             </Text>
@@ -558,7 +598,7 @@ export default function LandingPage() {
               Open it in your browser and add your first one. It takes about a
               minute.
             </Text>
-            <View style={[styles.ctaRow, !isWide && styles.ctaColumn]}>
+            <View style={[styles.ctaRow, styles.ctaLeft, !isWide && styles.ctaColumn]}>
               <Button
                 label="Open Subtrak"
                 variant="primary"
@@ -570,7 +610,7 @@ export default function LandingPage() {
           </View>
           {isWide ? (
             <View style={[styles.qrCard, ...card]}>
-              <QRCodeBox value={getShareableAppUrl()} size={104} />
+              <QRCodeBox value={getShareableAppUrl()} size={112} />
               <Text style={[styles.qrText, { color: colors.textSecondary }]}>
                 Scan with your phone’s camera to open Subtrak there.
               </Text>
@@ -589,7 +629,7 @@ export default function LandingPage() {
   );
 }
 
-const MAX_WIDTH = 680;
+const MAX_WIDTH = 1040;
 
 const styles = StyleSheet.create({
   screen: {
@@ -621,35 +661,45 @@ const styles = StyleSheet.create({
     maxWidth: MAX_WIDTH + 40,
     alignSelf: 'center',
     paddingHorizontal: 20,
-    gap: 40,
+    gap: 72,
+  },
+  scrollContentWide: {
+    paddingHorizontal: 32,
+    gap: 120,
   },
   fullWidth: {
     alignSelf: 'stretch',
   },
+  centered: {
+    textAlign: 'center',
+  },
+  rowText: {
+    flex: 1,
+    minWidth: 0,
+  },
 
   hero: {
     alignItems: 'center',
-    paddingTop: 24,
-  },
-  heroWide: {
-    paddingTop: 56,
+    justifyContent: 'center',
+    paddingVertical: 24,
   },
   heroTitle: {
-    marginTop: 16,
+    marginTop: 18,
     fontSize: 40,
     lineHeight: 44,
     fontWeight: '700',
     letterSpacing: Platform.OS === 'web' ? -0.6 : undefined,
     textAlign: 'center',
+    maxWidth: 560,
   },
   heroTitleWide: {
-    fontSize: 56,
-    lineHeight: 60,
-    letterSpacing: Platform.OS === 'web' ? -1 : undefined,
-    maxWidth: 640,
+    fontSize: 64,
+    lineHeight: 68,
+    letterSpacing: Platform.OS === 'web' ? -1.4 : undefined,
+    maxWidth: 820,
   },
   heroBody: {
-    marginTop: 14,
+    marginTop: 16,
     fontSize: 17,
     lineHeight: 24,
     textAlign: 'center',
@@ -657,42 +707,60 @@ const styles = StyleSheet.create({
     maxWidth: 520,
   },
   heroBodyWide: {
-    fontSize: 20,
-    lineHeight: 28,
+    fontSize: 21,
+    lineHeight: 29,
+    maxWidth: 600,
   },
   ctaRow: {
-    marginTop: 24,
+    marginTop: 28,
     flexDirection: 'row',
     gap: 12,
     justifyContent: 'center',
+  },
+  ctaLeft: {
+    justifyContent: 'flex-start',
   },
   ctaColumn: {
     flexDirection: 'column',
     alignSelf: 'stretch',
   },
   heroFootnote: {
-    marginTop: 12,
+    marginTop: 14,
     fontSize: 13,
     lineHeight: 18,
     fontFamily: FONT_SANS,
   },
 
   section: {
+    gap: 20,
+  },
+  sectionHead: {
     gap: 8,
   },
+  sectionHeadWide: {
+    alignItems: 'center',
+  },
   sectionTitle: {
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: 28,
+    lineHeight: 34,
     fontWeight: '700',
+    letterSpacing: Platform.OS === 'web' ? -0.3 : undefined,
     fontFamily: FONT_SANS,
-    marginBottom: 4,
+  },
+  sectionTitleWide: {
+    fontSize: 40,
+    lineHeight: 46,
+    letterSpacing: Platform.OS === 'web' ? -0.8 : undefined,
   },
   sectionBody: {
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 17,
+    lineHeight: 24,
     fontFamily: FONT_SANS,
-    marginTop: -4,
-    marginBottom: 4,
+  },
+  sectionBodyWide: {
+    fontSize: 19,
+    lineHeight: 27,
+    textAlign: 'center',
   },
   card: {
     borderRadius: RADIUS.outer,
@@ -702,81 +770,26 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     fontFamily: FONT_SANS,
-    paddingHorizontal: 16,
   },
 
-  row: {
-    minHeight: 60,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  rowText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  rowTitle: {
-    fontSize: 16,
-    lineHeight: 21,
-    fontWeight: '600',
-    fontFamily: FONT_SANS,
-  },
-  rowSub: {
-    fontSize: 14,
-    lineHeight: 19,
-    fontFamily: FONT_SANS,
-  },
-  rowAmount: {
-    fontSize: 16,
-    lineHeight: 21,
-    fontWeight: '600',
-  },
-  totalRow: {
-    minHeight: 48,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  totalLabel: {
-    fontSize: 15,
-    fontFamily: FONT_SANS,
-  },
-  totalAmount: {
-    fontSize: 17,
-    fontWeight: '700',
-  },
-
-  featureRow: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-  },
-  featureIcon: {
-    width: 28,
-    alignItems: 'center',
-    paddingTop: 1,
-  },
-  featureTitle: {
-    fontSize: 16,
-    lineHeight: 21,
-    fontWeight: '600',
-    fontFamily: FONT_SANS,
-  },
-  featureBody: {
-    marginTop: 2,
-    fontSize: 15,
-    lineHeight: 20,
-    fontFamily: FONT_SANS,
-  },
-
-  calcBody: {
-    padding: 16,
+  demoStack: {
     gap: 16,
+  },
+  demoWide: {
+    flexDirection: 'row',
+    gap: 40,
+    alignItems: 'flex-start',
+  },
+  demoPicker: {
+    flex: 1,
+    gap: 16,
+    paddingTop: 48,
+  },
+  demoPreview: {
+    width: 420,
+  },
+  previewHold: {
+    height: 470,
   },
   chips: {
     flexDirection: 'row',
@@ -797,26 +810,91 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     fontFamily: FONT_SANS,
   },
-  calcFooter: {
-    padding: 16,
-    gap: 14,
+
+  features: {
+    gap: 56,
   },
-  calcFooterWide: {
+  featuresWide: {
+    gap: 96,
+    marginTop: 24,
+  },
+  featureRow: {
+    gap: 20,
+  },
+  featureRowWide: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 64,
   },
-  calcMonthly: {
-    fontSize: 28,
-    lineHeight: 34,
+  featureRowReverse: {
+    flexDirection: 'row-reverse',
+  },
+  featureCopy: {
+    gap: 8,
+  },
+  featureCopyWide: {
+    flex: 1,
+  },
+  featureTitle: {
+    fontSize: 22,
+    lineHeight: 28,
     fontWeight: '700',
-  },
-  calcUnit: {
-    fontSize: 17,
-    fontWeight: '400',
     fontFamily: FONT_SANS,
   },
-  calcYearly: {
+  featureTitleWide: {
+    fontSize: 30,
+    lineHeight: 36,
+    letterSpacing: Platform.OS === 'web' ? -0.4 : undefined,
+  },
+  featureBody: {
+    fontSize: 17,
+    lineHeight: 24,
+    fontFamily: FONT_SANS,
+  },
+  featureBodyWide: {
+    fontSize: 19,
+    lineHeight: 27,
+  },
+  featureVisual: {
+    width: '100%',
+  },
+  featureVisualWide: {
+    flex: 1,
+    maxWidth: 440,
+  },
+  visualHold: {
+    height: 240,
+  },
+
+  privacyWide: {
+    flexDirection: 'row',
+    gap: 16,
+  },
+  privacyItem: {
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  privacyItemWide: {
+    flex: 1,
+    flexDirection: 'column',
+    padding: 20,
+    gap: 14,
+  },
+  privacyIcon: {
+    width: 28,
+    paddingTop: 1,
+  },
+  privacyTitle: {
+    fontSize: 16,
+    lineHeight: 21,
+    fontWeight: '600',
+    fontFamily: FONT_SANS,
+  },
+  privacyBody: {
+    marginTop: 2,
     fontSize: 15,
     lineHeight: 20,
     fontFamily: FONT_SANS,
@@ -848,7 +926,7 @@ const styles = StyleSheet.create({
   },
   qrCard: {
     padding: 16,
-    width: 200,
+    width: 208,
     alignItems: 'center',
     gap: 10,
   },

@@ -124,7 +124,8 @@ export function getTrakOnboardingState(params: {
   }
 
   const formattedMonthly = formatCurrency(monthlyTotal, homeCurrency);
-  const formattedYearly = formatCurrency(yearlyTotal, homeCurrency);
+  // The dial already shows the month and the year; Trak adds the one figure it doesn't.
+  const formattedDaily = formatCurrency(yearlyTotal / 365, homeCurrency);
 
   if (selectedCount >= 4 || monthlyUsdEquivalent >= 65) {
     return {
@@ -132,7 +133,7 @@ export function getTrakOnboardingState(params: {
       statusPill: 'Heads up',
       tone: 'warning',
       headline: `${selectedCount} plans · ${formattedMonthly}/mo`,
-      caption: `That's ${formattedYearly} a year. I'll warn you before each charge.`,
+      caption: `That’s about ${formattedDaily} every day, whether you use them or not.`,
     };
   }
 
@@ -141,7 +142,7 @@ export function getTrakOnboardingState(params: {
     statusPill: 'Preview',
     tone: 'accent',
     headline: `${selectedCount} ${selectedCount === 1 ? 'plan' : 'plans'} picked`,
-    caption: `About ${formattedYearly} a year so far.`,
+    caption: `So far that’s about ${formattedDaily} a day.`,
   };
 }
 
@@ -159,7 +160,7 @@ export function getTrakPokeReply(selectedCount: number, pokeCount: number): stri
       : [
           'Each tick on the dial is a day you get charged.',
           'Pick your currency first. Totals convert for you.',
-          'I’ll warn you before a free trial starts billing.',
+          'Free trials get flagged before they start billing.',
         ];
   const index = Math.abs(pokeCount - 1) % tips.length;
   return tips[index];

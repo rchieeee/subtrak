@@ -78,7 +78,9 @@ describe('onboardingPreview helpers', () => {
     expect(curious.mood).toBe('curious');
     expect(curious.statusPill).toBe('Preview');
     expect(curious.tone).toBe('accent');
-    expect(curious.caption).toContain(formatCurrency(329.76, 'USD'));
+    // Trak gives the daily figure; the dial beside him already shows month and year.
+    expect(curious.caption).toContain(formatCurrency(329.76 / 365, 'USD'));
+    expect(curious.caption).not.toContain(formatCurrency(329.76, 'USD'));
 
     const alertByCount = getTrakOnboardingState({
       selectedCount: 4,
