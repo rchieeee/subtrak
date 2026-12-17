@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>Your Subtrak sign-in code</title>
+<!-- Subtrak sign-in email for Supabase (Magic Link and Confirm signup). Colours are the app's theme tokens; type is the system font. -->
+<style>
+  :root { color-scheme: light dark; supported-color-schemes: light dark; }
+  body { margin: 0; padding: 0; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
+  table { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+  img { border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic; }
+  a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; font-size: inherit !important; font-family: inherit !important; font-weight: inherit !important; line-height: inherit !important; }
+  @media (max-width: 520px) {
+    .outer { padding: 16px 12px 32px !important; }
+    .card { padding: 28px 24px 26px !important; }
+    .foot { padding: 18px 24px 0 !important; }
+  }
+  @media (prefers-color-scheme: dark) {
+    .page { background-color: #000000 !important; }
+    .card { background-color: #1C1C1E !important; }
+    .codebox { background-color: #2C2C2E !important; }
+    .ink { color: #FFFFFF !important; }
+    .muted { color: #AEAEB2 !important; }
+    .rule { border-top-color: #38383A !important; }
+  }
+  [data-ogsb] .page { background-color: #000000 !important; }
+  [data-ogsb] .card { background-color: #1C1C1E !important; }
+  [data-ogsb] .codebox { background-color: #2C2C2E !important; }
+  [data-ogsc] .ink { color: #FFFFFF !important; }
+  [data-ogsc] .muted { color: #AEAEB2 !important; }
+</style>
+<!--[if mso]>
+<style>* { font-family: 'Segoe UI', Arial, sans-serif !important; }</style>
+<![endif]-->
+</head>
+<body class="page" style="margin:0;padding:0;background-color:#F2F2F7;">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;opacity:0;color:#F2F2F7;">{{ .Token }} is your Subtrak sign-in code. It works once and expires in 1 hour.&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
+<table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F2F2F7;">
+  <tr>
+    <td class="outer" align="center" style="padding:40px 16px 48px;">
+      <!--[if mso]><table role="presentation" width="480" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;">
+        <tr>
+          <td class="card" style="background-color:#FFFFFF;border-radius:20px;padding:36px 32px 30px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;text-align:left;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td>
+                  <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                    <tr>
+                      <td width="40" style="width:40px;"><img src="https://raw.githubusercontent.com/rchieeee/subtrak/main/assets/icon.png" width="40" height="40" alt="" style="display:block;width:40px;height:40px;border-radius:9px;"></td>
+                      <td class="ink" style="padding-left:12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:17px;line-height:22px;font-weight:600;letter-spacing:-0.2px;color:#000000;">Subtrak</td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding-top:28px;">
+                  <h1 class="ink" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:28px;line-height:34px;font-weight:700;letter-spacing:-0.4px;color:#000000;">Your sign-in code</h1>
+                </td>
+              </tr>
+              <tr>
+                <td class="muted" style="padding-top:8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:17px;line-height:24px;color:#6C6C70;">Enter it in Subtrak to finish signing in.</td>
+              </tr>
+              <tr>
+                <td style="padding-top:24px;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                    <tr>
+                      <td class="codebox ink" align="center" style="background-color:#F2F2F7;border-radius:14px;padding:20px 0 20px 5px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:40px;line-height:48px;font-weight:600;letter-spacing:5px;white-space:nowrap;font-variant-numeric:tabular-nums;font-feature-settings:'tnum';color:#000000;">{{ .Token }}</td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+              <tr>
+                <td class="muted" style="padding-top:16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:20px;color:#6C6C70;">It works once and expires in 1 hour.</td>
+              </tr>
+              <tr>
+                <td height="28" style="height:28px;font-size:0;line-height:0;">&nbsp;</td>
+              </tr>
+              <tr>
+                <td class="rule muted" style="border-top:1px solid #E5E5EA;padding-top:20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:18px;color:#6C6C70;">If you didn&rsquo;t try to sign in, you can ignore this email. Nobody can sign in without this code, and Subtrak will never ask you to share it.</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td class="foot muted" style="padding:20px 32px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:16px;color:#6C6C70;text-align:left;">Subtrak &middot; Know before a subscription hits your card.</td>
+        </tr>
+      </table>
+      <!--[if mso]></td></tr></table><![endif]-->
+    </td>
+  </tr>
+</table>
+</body>
+</html>

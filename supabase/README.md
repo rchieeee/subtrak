@@ -16,17 +16,18 @@ projects can only change the email after you connect your own email account.
    - Host `smtp.gmail.com`, port `587`
    - Username: the Gmail address. Password: the App Password.
    - Sender email: the same address. Sender name: `Subtrak`.
-3. **Authentication → Emails → Templates**: in **Magic Link** and in
-   **Confirm signup**, replace the body with:
-
-   ```html
-   <h2>Your Subtrak code</h2>
-   <p>Enter this code in Subtrak: <strong>{{ .Token }}</strong></p>
-   <p>Use it soon: it expires. If you didn't ask for it, ignore this email.</p>
-   ```
+3. **Authentication → Emails → Templates**: do this in **Magic Link** and again
+   in **Confirm signup**. People signing in for the first time get Confirm
+   signup, because signing in creates their account.
+   - Subject: `Your Subtrak sign-in code`
+   - Body: open [`email/sign-in-code.html`](email/sign-in-code.html), copy all
+     of it, and paste it over everything in the **Source** box. Check
+     **Preview**, then **Save**.
 
 4. Codes must be 6 digits. If the Email provider settings show an OTP length,
-   leave it at 6.
+   leave it at 6. The email says a code expires in 1 hour, which is Supabase's
+   default. If you change **Email OTP expiration** (Authentication → Sign In /
+   Providers → Email), change that line in the email too.
 
 Never paste the App Password into the project or a chat.
 
@@ -78,3 +79,5 @@ is up.
   dashboard and restore it if the app says it can't reach the server.
 - You see each account's plan, payments and when its list was saved. You never
   see what is in anyone's list.
+- The Subtrak icon at the top of the sign-in email loads from your GitHub repo.
+  If you make the repo private, the email still works, just without the icon.
