@@ -498,7 +498,11 @@ export default function SettingsScreen() {
 
         <ListSection
           header="Your data"
-          footer="Your list is stored only on this device. Save a backup before you delete it or move to another browser."
+          footer={
+            accountEmail
+              ? 'Your list is on this device and saved to your account. A backup file is a copy you keep yourself.'
+              : 'Your list is stored only on this device. Save a backup before you delete it or move to another browser.'
+          }
         >
           {canInstall ? (
             <ListRow
@@ -581,7 +585,11 @@ export default function SettingsScreen() {
       <AlertDialog
         visible={resetDialogVisible}
         title="Delete all data?"
-        description="This removes every subscription, check-in and cancelled plan from this device. You can’t get them back without a backup."
+        description={
+          accountEmail
+            ? 'This removes every subscription, check-in and cancelled plan from this device and from your account. You can’t get them back without a backup.'
+            : 'This removes every subscription, check-in and cancelled plan from this device. You can’t get them back without a backup.'
+        }
         confirmLabel="Delete all data"
         cancelLabel="Cancel"
         destructive

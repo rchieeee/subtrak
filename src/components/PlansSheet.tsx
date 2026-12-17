@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Image,
   Linking,
@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { PAYMENT_CONFIG } from '../config/payments';
 import { useToast } from '../context/ToastContext';
-import { sendPayment } from '../lib/accountSync';
+import { sendPayment, syncAccount } from '../lib/accountSync';
 import { ACCOUNTS_ON, IS_PRACTICE, type PaymentRecord } from '../lib/backend';
 import {
   FREE_ACTIVE_LIMIT,
@@ -29,8 +29,8 @@ import {
   describePlanPrice,
   formatPeso,
   getAmountDue,
+  getBuyerPrice,
   getLaunchOffer,
-  getPlanPrice,
   isAnyPlanOnSale,
   PAID_PLANS,
   PLAN_NAMES,
@@ -97,6 +97,8 @@ export function PlansSheet({
   const hasReceiptLink = PAYMENT_CONFIG.receiptUrl.trim().length > 0;
   const { showToast } = useToast();
   const signedIn = useAccountStore((s) => Boolean(s.session));
+  // Signed in, prices come from the server that checks the payment.
+  const serverPrices = useAccountStore((s) => (s.session ? s.prices : null));
   const payments = useAccountStore((s) => s.payments);
   const pending = signedIn ? payments.find((p) => p.status === 'pending') ?? null : null;
   const lastRejected =
@@ -104,6 +106,10 @@ export function PlansSheet({
   const [reference, setReference] = useState('');
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  // The payment sent from this sheet, followed until it's checked, so an
+  // approval shows as done instead of the pay form appearing again.
+  const [sentId, setSentId] = useState<string | null>(null);
+  const sent = sentId ? payments.find((p) => p.id === sentId) ?? null : null;
 
   // Where the person moved to inside the sheet; null means "as opened".
   const [movedTo, setMovedTo] = useState<SheetMode | null>(null);
@@ -111,26 +117,44 @@ export function PlansSheet({
   const mode: SheetMode = movedTo ?? initialMode;
   const selected: PaidPlan =
     picked ?? initialPlan ?? (status.plan === 'free' ? 'plus' : status.plan);
-  const price = getPlanPrice(PAYMENT_CONFIG, selected, today, firstPurchase);
+  const priceOf = (plan: PaidPlan) =>
+    getBuyerPrice(PAYMENT_CONFIG, plan, today, firstPurchase, serverPrices);
+  // Null: the server isn't selling this plan right now, so nobody should pay.
+  const price = priceOf(selected);
   const planName = PLAN_NAMES[selected];
-  const amountDue = getAmountDue(price);
+  const amountDue = price ? getAmountDue(price) : 0;
   // The order code names the plan and amount, so the owner can match the receipt.
   const [orderTail] = useState(() => makeOrderTail());
   const orderCode = formatOrderCode(selected, amountDue, orderTail);
   const keySerial = entitlement.license?.serial;
   const receiptMessage = [
-    `Hi! I paid ${formatPeso(amountDue)} for ${price.firstMonth !== null ? `my first month of Subtrak ${planName}` : `a month of Subtrak ${planName}`}.`,
+    `Hi! I paid ${formatPeso(amountDue)} for ${price?.firstMonth != null ? `my first month of Subtrak ${planName}` : `a month of Subtrak ${planName}`}.`,
     `Order: ${orderCode}`,
     ...(keySerial ? [`Current key: ${keySerial}`] : []),
   ].join('\n');
 
-  const close = () => {
-    setMovedTo(null);
-    setPicked(null);
-    setReference('');
-    setSendError(null);
-    onClose();
-  };
+  // Ask the server for today's prices when the sheet opens and again just
+  // before someone pays, in case they changed.
+  useEffect(() => {
+    if (visible && signedIn) void syncAccount();
+  }, [visible, mode, signedIn]);
+
+  // Start fresh each time the sheet opens. Resetting on close instead would
+  // swap the content while the sheet is still sliding away. (React's pattern
+  // for resetting state when a prop changes: during render, not in an effect.)
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) {
+      setMovedTo(null);
+      setPicked(null);
+      setReference('');
+      setSendError(null);
+      setSentId(null);
+    }
+  }
+
+  const close = () => onClose();
 
   const goToAccount = () => {
     close();
@@ -158,7 +182,8 @@ export function PlansSheet({
     setSending(true);
     setSendError(null);
     try {
-      await sendPayment(selected, reference);
+      const payment = await sendPayment(selected, reference);
+      setSentId(payment.id);
       setReference('');
     } catch (e) {
       setSendError(e instanceof Error ? e.message : 'Couldn’t send it. Try again.');
@@ -172,16 +197,25 @@ export function PlansSheet({
   if (mode === 'key') {
     title = 'Enter license key';
     subtitle = 'Paste the key you got after paying. Use the same key on all your devices.';
+  } else if (mode === 'pay' && sent?.status === 'approved') {
+    title = `Subtrak ${PLAN_NAMES[sent.plan]} is on`;
+    subtitle = sent.validUntil
+      ? `Your payment was approved. ${PLAN_NAMES[sent.plan]} works through ${formatFriendlyDate(sent.validUntil, { weekday: true }, today)}.`
+      : 'Your payment was approved.';
+  } else if (mode === 'pay' && sent?.status === 'rejected') {
+    title = 'Payment not approved';
+    subtitle = `${sent.reason ? `${sent.reason.replace(/\.$/, '')}. ` : ''}Your plan hasn’t changed. Message us if you think that’s a mistake.`;
   } else if (mode === 'pay' && pending) {
     title = 'Payment sent';
     subtitle = 'You can close this. Your plan turns on by itself once the payment is checked.';
   } else if (mode === 'pay') {
     title = `Pay for ${planName}`;
     // Step 1 names the amount; this says what it buys, so no price shows twice.
-    subtitle =
-      price.firstMonth !== null
-        ? `Your first month of ${planName}, then ${formatPeso(price.monthly)} a month. Nothing is charged automatically.`
-        : `One month of ${planName}. Nothing is charged automatically.`;
+    subtitle = !price
+      ? `${planName} isn’t on sale right now, so there’s nothing to pay. Try again later.`
+      : price.firstMonth !== null
+      ? `Your first month of ${planName}, then ${formatPeso(price.monthly)} a month. Nothing is charged automatically.`
+      : `One month of ${planName}. Nothing is charged automatically.`;
   } else if (onPlan && status.validUntil) {
     title = `Subtrak ${PLAN_NAMES[status.plan as PaidPlan]}`;
     subtitle = `Your ${status.source === 'account' ? 'plan' : 'key'} works through ${formatFriendlyDate(status.validUntil, { weekday: true }, today)}. Pay for another month before then to keep it going.`;
@@ -231,10 +265,19 @@ export function PlansSheet({
             <TextButton label="Back to plans" onPress={() => setMovedTo('plans')} />
           ) : null}
         </>
+      ) : mode === 'pay' && sent && sent.status !== 'pending' ? (
+        <View style={styles.buyContent}>
+          <Button label="Done" variant="primary" size="lg" fullWidth onPress={close} />
+        </View>
       ) : mode === 'pay' && pending ? (
         <View style={styles.buyContent}>
           <PendingCard payment={pending} insetFill={insetFill} justSent />
           <Button label="Done" variant="primary" size="lg" fullWidth onPress={close} />
+        </View>
+      ) : mode === 'pay' && !price ? (
+        <View style={styles.buyContent}>
+          <Button label="Done" variant="primary" size="lg" fullWidth onPress={close} />
+          <TextButton label="Change plan" onPress={() => setMovedTo('plans')} />
         </View>
       ) : mode === 'pay' ? (
         <ScrollView
@@ -377,11 +420,7 @@ export function PlansSheet({
                 {idx > 0 ? <HairlineDivider insetLeft={16} /> : null}
                 <PlanRow
                   plan={plan}
-                  priceLine={
-                    onSale
-                      ? describePlanPrice(getPlanPrice(PAYMENT_CONFIG, plan, today, firstPurchase))
-                      : null
-                  }
+                  priceLine={onSale ? describeBuyerPrice(priceOf(plan)) : null}
                   selected={onSale && plan === selected}
                   onPress={onSale ? () => setPicked(plan) : undefined}
                 />
@@ -422,6 +461,7 @@ export function PlansSheet({
               variant="primary"
               size="lg"
               fullWidth
+              disabled={!price}
               onPress={() => setMovedTo('pay')}
             />
           ) : (
@@ -437,6 +477,10 @@ export function PlansSheet({
       )}
     </AnimatedModalShell>
   );
+}
+
+function describeBuyerPrice(price: ReturnType<typeof getBuyerPrice>): string {
+  return price ? describePlanPrice(price) : 'Not on sale right now';
 }
 
 function PlanRow({

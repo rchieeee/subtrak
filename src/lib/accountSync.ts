@@ -4,8 +4,10 @@ import { useAccountStore } from '../store/useAccountStore';
 import { useSubscriptionStore } from '../store/useSubscriptionStore';
 import {
   ACCOUNTS_ON,
+  BACKEND_KIND,
   BackendError,
   getBackend,
+  onSessionRefreshed,
   type AccountSnapshot,
   type Backend,
   type PaymentRecord,
@@ -21,6 +23,12 @@ import { decideSync, hashSyncedData } from './sync';
  * approved payments, the payment list, and the saved subscription list.
  * Nothing here runs unless accounts are on (lib/backend: ACCOUNTS_ON).
  */
+
+// Supabase rotates the refresh token on every refresh: store the new one at once.
+onSessionRefreshed((oldToken, newToken) => {
+  const account = useAccountStore.getState();
+  if (account.session?.token === oldToken) account.updateToken(newToken);
+});
 
 export function getSyncedData(): SyncedData {
   const s = useSubscriptionStore.getState();
@@ -44,6 +52,7 @@ function applySnapshot(snapshot: AccountSnapshot) {
     }
   }
   useAccountStore.getState().setPayments(snapshot.payments);
+  useAccountStore.getState().setPrices(snapshot.prices ?? null);
 }
 
 function handleError(error: unknown) {
@@ -77,6 +86,10 @@ async function syncOnce() {
   const backend = getBackend();
   const session = useAccountStore.getState().session;
   if (!backend || !session) return;
+  if (session.backend !== backend.kind) {
+    // Signed in to the other server (practice vs real): that sign-in can't work here.
+    throw new BackendError(401, 'You’re signed out. Sign in again.');
+  }
   const snapshot = await backend.getAccount(session.token);
   applySnapshot(snapshot);
   const data = getSyncedData();
@@ -160,7 +173,7 @@ export async function completeSignIn(email: string, code: string): Promise<void>
     email: result.email,
     accountId: result.accountId,
     token: result.token,
-    backend: 'practice',
+    backend: BACKEND_KIND,
   });
   await syncAccount();
 }

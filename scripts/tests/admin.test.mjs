@@ -87,3 +87,31 @@ describe('practice server plans', () => {
     assert.equal(currentGrant(periods, '2027-02-02'), null);
   });
 });
+
+describe('admin server modules', () => {
+  // Plain Node needs file extensions on relative imports; Metro doesn't.
+  // This fails if a shared src/ file the admin page loads drops one.
+  it('loads the Supabase owner sign-in and the shared app code', async () => {
+    const owner = await import('../admin/owner.mjs');
+    assert.equal(typeof owner.supabaseOverview, 'function');
+    assert.equal(typeof owner.ownerVerify, 'function');
+  });
+});
+
+describe('owner price sync', () => {
+  const config = {
+    monthlyPrice: { plus: 49, pro: 99 },
+    launchOffer: { percentOff: 40, startsOn: '2027-01-05', endsOn: '2027-01-19', permitNumber: '' },
+  };
+  const settings = { plus_monthly: 49, pro_monthly: 99, offer_percent: 40, offer_starts: '2027-01-05', offer_ends: '2027-01-19' };
+
+  it('sees when Supabase charges what the app lists, and when it doesn’t', async () => {
+    const { pricesMatch } = await import('../admin/owner.mjs');
+    assert.equal(pricesMatch(settings, config), true);
+    assert.equal(pricesMatch({ ...settings, plus_monthly: 0 }, config), false); // a fresh setup
+    assert.equal(pricesMatch({ ...settings, offer_ends: null }, config), false);
+    assert.equal(pricesMatch(null, config), false);
+    const noOffer = { ...config, launchOffer: { percentOff: 40, startsOn: '', endsOn: '', permitNumber: '' } };
+    assert.equal(pricesMatch({ ...settings, offer_starts: null, offer_ends: null }, noOffer), true);
+  });
+});

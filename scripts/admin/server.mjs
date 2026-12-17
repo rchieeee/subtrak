@@ -2,8 +2,8 @@
 /**
  * Subtrak's admin page, on this computer only: `npm run admin`.
  *
- * - Payments to check (from the practice server), keys, the sales list, and
- *   the app's prices, launch offer and receipt link.
+ * - Payments to check (from Supabase, or the practice server until then),
+ *   keys, the sales list, and the app's prices, launch offer and receipt link.
  * - The practice server's API at /mock-api, which the app uses in development.
  *
  * Safety:
@@ -21,6 +21,16 @@ import http from 'node:http';
 import { stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  ACCOUNTS_PUBLIC,
+  SUPABASE_ON,
+  ownerRequestCode,
+  ownerSignOut,
+  ownerVerify,
+  supabaseDecide,
+  supabaseOverview,
+  supabaseSetPrices,
+} from './owner.mjs';
 import {
   CONFIG_FILE,
   DIR,
@@ -123,11 +133,14 @@ async function overview() {
     salesFile: SALES_FILE,
     configFile: path.relative(ROOT, CONFIG_FILE),
     config,
+    accountsPublic: ACCOUNTS_PUBLIC,
     sales: readSales().map((sale) => ({
       ...sale,
       state: revoked.has(sale.serial) ? 'off' : sale.validUntil && sale.validUntil < today ? 'ended' : 'works',
     })),
-    practice: practice.adminOverview(),
+    backend: SUPABASE_ON
+      ? await supabaseOverview()
+      : { kind: 'practice', signedIn: true, problem: null, ...practice.adminOverview() },
   };
 }
 
@@ -138,7 +151,8 @@ async function adminRoute(method, pathname, body) {
     const result = validateSettings(body);
     if (result.errors) return { errors: result.errors };
     await updatePaymentConfig(result.values);
-    return { saved: true, overview: await overview() };
+    const serverPrices = SUPABASE_ON ? await supabaseSetPrices(result.values) : null;
+    return { saved: true, serverPrices, overview: await overview() };
   }
   if (pathname === '/admin-api/keys/make') {
     return issueKey({ plan: body.plan, from: body.from || undefined, months: Number(body.months || 1), note: body.note });
@@ -149,11 +163,22 @@ async function adminRoute(method, pathname, body) {
   if (pathname === '/admin-api/keys/check') return describeKey(body.key);
   if (pathname === '/admin-api/keys/revoke') return revokeSerial(body.serial);
   if (pathname === '/admin-api/practice/reset') {
+    if (SUPABASE_ON) throw new practice.PracticeError(400, 'Real accounts can’t be cleared from here.');
     practice.resetPractice();
     return { reset: true };
   }
-  const decision = /^\/admin-api\/practice\/payments\/([0-9a-f-]{36})\/(approve|reject)$/.exec(pathname);
-  if (decision) return practice.decidePayment(decision[1], decision[2], body.reason);
+  if (pathname === '/admin-api/owner/code') {
+    await ownerRequestCode(body.email);
+    return { sent: true };
+  }
+  if (pathname === '/admin-api/owner/verify') return ownerVerify(body.email, body.code);
+  if (pathname === '/admin-api/owner/signout') return ownerSignOut();
+  const decision = /^\/admin-api\/payments\/([0-9a-f-]{36})\/(approve|reject)$/.exec(pathname);
+  if (decision) {
+    return SUPABASE_ON
+      ? supabaseDecide(decision[1], decision[2], body.reason)
+      : practice.decidePayment(decision[1], decision[2], body.reason);
+  }
   throw new practice.PracticeError(404, 'Not found.');
 }
 
@@ -170,7 +195,7 @@ async function mockRoute(method, pathname, req) {
     practice.signOut(auth);
     return [204];
   }
-  if (method === 'GET' && pathname === '/mock-api/account') return [200, practice.getAccount(auth)];
+  if (method === 'GET' && pathname === '/mock-api/account') return [200, await practice.getAccount(auth)];
   if (method === 'DELETE' && pathname === '/mock-api/account') {
     practice.deleteAccount(auth);
     return [204];

@@ -20,7 +20,7 @@
         <a href="#make">Make a key</a>
         <a href="#keys">Keys</a>
         <a href="#prices">Prices and offer</a>
-        <a href="#practice">Practice server</a>
+        <a href="#accounts">Accounts</a>
       </nav>
     </div>
   </header>
@@ -30,7 +30,7 @@
 
     <section id="payments" aria-labelledby="payments-h">
       <h2 id="payments-h">Payments to check</h2>
-      <p class="hint">From buyers signed in to the practice server. Find the reference number and amount in your GCash history before you approve.</p>
+      <p class="hint" id="payments-hint"></p>
       <div class="card" id="pending-list"></div>
       <details class="past">
         <summary>Checked payments</summary>
@@ -170,15 +170,41 @@
       <ul class="checklist card" id="checklist"></ul>
     </section>
 
-    <section id="practice" aria-labelledby="practice-h">
-      <h2 id="practice-h">Practice server</h2>
-      <p class="hint">Stands in for real accounts until Supabase is set up. Only the app running on this computer in development uses it. Real sign-ins will get their code by email.</p>
-      <h3>Sign-in codes</h3>
-      <div class="card" id="codes-list"></div>
-      <h3>Accounts</h3>
+    <section id="accounts" aria-labelledby="accounts-h">
+      <h2 id="accounts-h">Accounts</h2>
+      <p class="hint" id="accounts-hint"></p>
+      <form class="card form" id="owner-form" novalidate hidden>
+        <div class="row">
+          <label class="label" for="owner-email">Your email</label>
+          <input type="email" id="owner-email" maxlength="254" autocomplete="email" placeholder="The owner’s email">
+        </div>
+        <div class="row" id="owner-code-row" hidden>
+          <label class="label" for="owner-code">Code</label>
+          <input type="text" id="owner-code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="6 digits from the email">
+        </div>
+        <div class="actions">
+          <button type="submit" class="btn primary" id="owner-btn">Email me a code</button>
+          <button type="button" class="btn" id="owner-back" hidden>Use another email</button>
+        </div>
+        <p class="error" id="owner-error" role="alert"></p>
+      </form>
+      <div class="card" id="owner-card" hidden>
+        <div class="item">
+          <div class="main">
+            <p class="title" id="owner-line"></p>
+            <p class="meta">Signed in as the owner on this computer</p>
+          </div>
+          <button type="button" class="btn small" id="owner-signout">Sign out</button>
+        </div>
+      </div>
+      <div id="codes-block">
+        <h3>Sign-in codes</h3>
+        <div class="card" id="codes-list"></div>
+      </div>
+      <h3>People with an account</h3>
       <div class="card" id="accounts-list"></div>
       <p class="hint">You see each account’s plan and when its list was saved, never what is in the list.</p>
-      <div class="actions">
+      <div class="actions" id="reset-row">
         <button type="button" class="btn danger" id="reset-btn">Clear practice data</button>
       </div>
     </section>

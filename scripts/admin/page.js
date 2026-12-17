@@ -130,7 +130,25 @@ function renderAlerts() {
         h('p', { class: 'body' }, 'Keys made here won’t work in the app. Run npm run license -- init to write this computer’s public key into the app, then deploy.'))
     );
   }
+  if (overview.backend.signedIn && overview.backend.pricesMatch === false) {
+    box.append(
+      h('div', { class: 'alert warn' },
+        h('p', { class: 'title' }, 'Supabase has different prices'),
+        h('p', { class: 'body' }, 'Signed-in buyers are asked for Supabase’s prices, not the ones below. Click Save under Prices and offer to send these to Supabase.'))
+    );
+  }
+  if (overview.backend.problem) {
+    box.append(
+      h('div', { class: 'alert bad' },
+        h('p', { class: 'title' }, 'Supabase needs attention'),
+        h('p', { class: 'body' }, overview.backend.problem))
+    );
+  }
 }
+
+const isSupabase = () => overview.backend.kind === 'supabase';
+/** In Supabase mode, payments and accounts show only after the owner signs in. */
+const canSeeAccounts = () => overview.backend.signedIn;
 
 function paymentRow(p, withActions) {
   const what = `${PLAN[p.plan]} · ${formatPeso(p.amount)}${p.firstMonth ? ' (first month)' : ''}`;
@@ -143,7 +161,7 @@ function paymentRow(p, withActions) {
         : h('span', { class: 'side off' }, 'Rejected');
   }
   const actions = withActions
-    ? h('div', { class: 'actions', style: 'padding:0' },
+    ? h('div', { class: 'actions' },
         h('button', { type: 'button', class: 'btn small', onclick: () => decide(p, 'reject') }, 'Reject'),
         h('button', { type: 'button', class: 'btn small primary', onclick: () => decide(p, 'approve') }, 'Approve'))
     : side;
@@ -162,7 +180,7 @@ async function decide(payment, decision) {
     if (!ok) return;
   }
   try {
-    await api(`/admin-api/practice/payments/${payment.id}/${decision}`, {});
+    await api(`/admin-api/payments/${payment.id}/${decision}`, {});
     toast(decision === 'approve' ? `${PLAN[payment.plan]} is on for ${payment.email}` : 'Payment rejected');
     await refresh();
   } catch (error) {
@@ -171,7 +189,13 @@ async function decide(payment, decision) {
 }
 
 function renderPayments() {
-  const all = overview.practice.payments;
+  $('payments-hint').textContent = `From buyers signed in to ${isSupabase() ? 'Subtrak' : 'the practice server'}. Find the reference number and amount in your GCash history before you approve.`;
+  if (!canSeeAccounts()) {
+    $('pending-list').replaceChildren(emptyRow('Sign in as the owner under Accounts to see payments.'));
+    $('past-list').replaceChildren(emptyRow('Sign in as the owner to see them.'));
+    return;
+  }
+  const all = overview.backend.payments;
   const pending = all.filter((p) => p.status === 'pending');
   const past = all.filter((p) => p.status !== 'pending').slice(0, 20);
   $('pending-list').replaceChildren(...(pending.length ? pending.map((p) => paymentRow(p, true)) : [emptyRow('No payments waiting.')]));
@@ -219,8 +243,22 @@ async function turnOff(sale) {
   }
 }
 
-function renderPractice() {
-  const { codes, accounts } = overview.practice;
+function renderAccounts() {
+  const { codes, accounts, signedIn, ownerEmail, notice } = overview.backend;
+  const supabase = isSupabase();
+  $('accounts-hint').textContent = supabase
+    ? 'Real accounts, kept in your Supabase project. People get their sign-in code by email.'
+    : 'The practice server stands in for real accounts until Supabase is set up. Only the app running on this computer in development uses it.';
+  $('codes-block').hidden = supabase;
+  $('reset-row').hidden = supabase;
+  $('owner-form').hidden = !supabase || signedIn;
+  $('owner-card').hidden = !supabase || !signedIn;
+  $('owner-line').textContent = ownerEmail || '';
+  if (notice && !$('owner-error').textContent) $('owner-error').textContent = notice;
+  if (!canSeeAccounts()) {
+    $('accounts-list').replaceChildren(emptyRow('Sign in as the owner to see accounts.'));
+    return;
+  }
   $('codes-list').replaceChildren(
     ...(codes.length
       ? codes.map((c) =>
@@ -251,7 +289,7 @@ function render() {
   renderAlerts();
   renderPayments();
   renderSales();
-  renderPractice();
+  renderAccounts();
   if (!configFilled) {
     fillConfig(overview.config);
     configFilled = true;
@@ -455,6 +493,9 @@ function renderPreview() {
   const running = offerValid && day >= v.startsOn && day <= v.endsOn;
   const hasKey = Boolean(overview?.config.licensePublicKey);
   const hasReceipt = Boolean(v.receiptUrl);
+  // With sign-in in the published app, buyers send their GCash reference there instead.
+  const accountsPublic = Boolean(overview?.accountsPublic);
+  const canReport = hasReceipt || accountsPublic;
 
   const rows = ['plus', 'pro'].map((plan) => {
     const monthly = Number(v[`${plan}Price`]);
@@ -478,10 +519,10 @@ function renderPreview() {
   }
   $('preview').replaceChildren(...rows, ...parts);
 
-  const onSale = (plan) => Number(v[`${plan}Price`]) > 0 && hasReceipt && hasKey;
+  const onSale = (plan) => Number(v[`${plan}Price`]) > 0 && canReport && hasKey;
   const items = [
     [Number(v.plusPrice) > 0 || Number(v.proPrice) > 0, 'A price above ₱0'],
-    [hasReceipt, 'A receipt link, so buyers can send their receipt'],
+    [canReport, hasReceipt || !accountsPublic ? 'A receipt link, so buyers can send their receipt' : 'Buyers send their GCash reference number in the app'],
     [hasKey, 'The public key, so the app can check keys'],
     [!running || Boolean(v.permitNumber), running ? 'A DTI permit number for the offer' : 'No offer running, so no permit needed yet'],
   ];
@@ -512,11 +553,73 @@ $('config-form').addEventListener('submit', async (event) => {
     lastJson = JSON.stringify(overview);
     fillConfig(overview.config);
     render();
-    $('saved-line').textContent = 'Saved. Buyers see this after you deploy.';
+    const server = result.serverPrices;
+    $('saved-line').textContent = !server
+      ? 'Saved. Buyers see this after you deploy.'
+      : server.synced
+      ? 'Saved here and on Supabase. Deploy now, so the app shows the prices Supabase expects.'
+      : `Saved here, but not on Supabase. ${server.reason}`;
   } catch (error) {
     $('saved-line').textContent = error.message;
   } finally {
     $('save-btn').disabled = false;
+  }
+});
+
+/* ---------- Accounts: the owner's sign-in (Supabase) ---------- */
+
+let ownerStep = 'email';
+function showOwnerStep(step) {
+  ownerStep = step;
+  $('owner-code-row').hidden = step !== 'code';
+  $('owner-back').hidden = step !== 'code';
+  $('owner-email').readOnly = step === 'code';
+  $('owner-btn').textContent = step === 'code' ? 'Sign in' : 'Email me a code';
+}
+
+$('owner-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  $('owner-error').textContent = '';
+  const email = $('owner-email').value.trim();
+  const button = $('owner-btn');
+  button.disabled = true;
+  try {
+    if (ownerStep === 'email') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter your email address.');
+      await api('/admin-api/owner/code', { email });
+      showOwnerStep('code');
+      $('owner-code').focus();
+      toast('Code sent. Check your email.');
+    } else {
+      const code = $('owner-code').value.replace(/\D/g, '');
+      if (code.length !== 6) throw new Error('Enter the 6-digit code from the email.');
+      const result = await api('/admin-api/owner/verify', { email, code });
+      $('owner-code').value = '';
+      showOwnerStep('email');
+      toast(result.pricesSynced ? 'Signed in. Supabase has your prices.' : 'Signed in as the owner');
+      await refresh();
+    }
+  } catch (error) {
+    $('owner-error').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$('owner-back').addEventListener('click', () => {
+  $('owner-code').value = '';
+  $('owner-error').textContent = '';
+  showOwnerStep('email');
+  $('owner-email').focus();
+});
+
+$('owner-signout').addEventListener('click', async () => {
+  try {
+    await api('/admin-api/owner/signout', {});
+    toast('Signed out');
+    await refresh();
+  } catch (error) {
+    toast(error.message);
   }
 });
 
@@ -544,7 +647,15 @@ $('sales-search').addEventListener('input', () => overview && renderSales());
 
 await refresh();
 showKind();
-// Codes and payments arrive while the page is open.
-setInterval(() => {
-  if (document.visibilityState === 'visible' && !$('confirm').open) refresh();
-}, 3000);
+// Codes and payments arrive while the page is open. Practice codes are needed
+// within seconds; real payments are checked against Supabase less often.
+(function poll() {
+  const every = overview && isSupabase() ? 15000 : 3000;
+  setTimeout(async () => {
+    if (document.visibilityState === 'visible' && !$('confirm').open) await refresh();
+    poll();
+  }, every);
+})();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refresh();
+});

@@ -1,0 +1,77 @@
+# Subtrak accounts on Supabase
+
+Everything accounts need lives in `setup.sql`: the tables (in a `private` schema
+nobody can read directly), and the functions the app and the admin page call.
+Do these steps once, in order.
+
+## 1. Send sign-in codes from your own email
+
+Subtrak signs people in with a 6-digit code, and Supabase's built-in email can't
+send one: it sends a link, only to your own team, a few times an hour. New free
+projects can only change the email after you connect your own email account.
+
+1. Make a Gmail account just for Subtrak. Turn on 2-Step Verification, then
+   create an **App Password** (Google Account → Security → App passwords).
+2. In Supabase: **Authentication → Emails → SMTP Settings**, turn on custom SMTP:
+   - Host `smtp.gmail.com`, port `587`
+   - Username: the Gmail address. Password: the App Password.
+   - Sender email: the same address. Sender name: `Subtrak`.
+3. **Authentication → Emails → Templates**: in **Magic Link** and in
+   **Confirm signup**, replace the body with:
+
+   ```html
+   <h2>Your Subtrak code</h2>
+   <p>Enter this code in Subtrak: <strong>{{ .Token }}</strong></p>
+   <p>Use it soon: it expires. If you didn't ask for it, ignore this email.</p>
+   ```
+
+4. Codes must be 6 digits. If the Email provider settings show an OTP length,
+   leave it at 6.
+
+Never paste the App Password into the project or a chat.
+
+## 2. Run the setup
+
+**SQL Editor → New query**, paste all of `setup.sql`, then **Run**. It is safe to
+run again after an update.
+
+## 3. Make yourself the owner
+
+In the SQL Editor, run this with your own email, in lowercase:
+
+```sql
+insert into private.admins (email) values ('you@example.com');
+```
+
+## 4. Connect the app
+
+In `src/config/backend.ts` set `mode: 'supabase'` and fill in:
+
+- `url`: **Project Settings → Data API → Project URL** (`https://….supabase.co`)
+- `publishableKey`: **Project Settings → API Keys → Publishable key**
+  (`sb_publishable_…`)
+
+Never use the **secret** or **service_role** key. The app refuses them.
+
+## 5. Sign in on the admin page
+
+Run `npm run admin`, open **Accounts** and sign in with your email and its code.
+Signing in also sends the app's prices to Supabase. Until you do, signed-in
+buyers see "Not on sale right now", so nobody pays a price Supabase doesn't know.
+
+## 6. Try it, then open sign-in to everyone
+
+Run `npx expo start --web`, sign in as a buyer with a second email, send a test
+reference number, and approve it on the admin page. Then try **Delete account**
+in the app once, so you know Supabase allows it.
+
+Sign-in shows in the published app only after you set `publicSignIn: true` in
+`src/config/backend.ts`. Do that once codes arrive by email and the privacy page
+is up.
+
+## Good to know
+
+- A free Supabase project pauses after about a week with no visits. Open the
+  dashboard and restore it if the app says it can't reach the server.
+- You see each account's plan, payments and when its list was saved. You never
+  see what is in anyone's list.

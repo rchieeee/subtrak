@@ -35,6 +35,15 @@ export interface PaymentRecord {
   validUntil: string | null;
 }
 
+/** What one month of a plan costs this account today, as the server will check the payment. */
+export interface PriceQuote {
+  monthly: number;
+  /** What to pay now: the launch offer's first-month price, or the monthly price. */
+  amount: number;
+  /** True when `amount` is the launch offer's first-month price. */
+  firstMonth: boolean;
+}
+
 export interface AccountGrant {
   plan: PaidPlan;
   /** Last day the plan works, YYYY-MM-DD (inclusive). */
@@ -48,6 +57,8 @@ export interface AccountSnapshot {
   ended: { plan: PaidPlan; on: string } | null;
   /** True once any payment was sent, so the launch offer doesn't apply again. */
   paidBefore: boolean;
+  /** Each plan's price for this account today; null while a plan isn't on sale. Missing from older servers. */
+  prices?: Record<PaidPlan, PriceQuote | null>;
   /** Newest first. */
   payments: PaymentRecord[];
   list: ListMeta | null;
@@ -60,7 +71,7 @@ export interface SignInResult {
 }
 
 export interface Backend {
-  kind: 'practice';
+  kind: 'practice' | 'supabase';
   requestCode(email: string): Promise<void>;
   verifyCode(email: string, code: string): Promise<SignInResult>;
   signOut(token: string): Promise<void>;

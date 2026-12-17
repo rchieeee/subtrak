@@ -3,6 +3,7 @@ import type { PaymentConfig } from '../../config/payments';
 import {
   describePlanPrice,
   getAmountDue,
+  getBuyerPrice,
   getLaunchOffer,
   getOfferPrice,
   getPlanPrice,
@@ -63,5 +64,30 @@ describe('launch offer', () => {
     expect(returning).toEqual({ monthly: 99, firstMonth: null });
     expect(describePlanPrice(returning)).toBe('₱99 a month');
     expect(getAmountDue(returning)).toBe(99);
+  });
+});
+
+describe('what a buyer is asked to pay', () => {
+  it('signed out: the app’s own prices', () => {
+    expect(getBuyerPrice(CONFIG, 'plus', '2027-01-05', true, null)).toEqual({ monthly: 49, firstMonth: 29 });
+    expect(getBuyerPrice(CONFIG, 'plus', '2027-01-20', true, undefined)).toEqual({ monthly: 49, firstMonth: null });
+  });
+
+  it('signed in: exactly what the server will check the payment against', () => {
+    const server = {
+      plus: { monthly: 49, amount: 29, firstMonth: true },
+      pro: { monthly: 120, amount: 120, firstMonth: false },
+    };
+    // The server's quote wins, even where the app's own file says otherwise.
+    const plus = getBuyerPrice(CONFIG, 'plus', '2027-01-20', false, server);
+    expect(plus).toEqual({ monthly: 49, firstMonth: 29 });
+    expect(plus && getAmountDue(plus)).toBe(29);
+    const pro = getBuyerPrice(CONFIG, 'pro', '2027-01-05', true, server);
+    expect(pro).toEqual({ monthly: 120, firstMonth: null });
+    expect(pro && getAmountDue(pro)).toBe(120);
+  });
+
+  it('signed in: nothing to pay for a plan the server isn’t selling', () => {
+    expect(getBuyerPrice(CONFIG, 'plus', '2027-01-05', true, { plus: null, pro: null })).toBeNull();
   });
 });

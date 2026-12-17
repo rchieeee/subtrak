@@ -292,7 +292,11 @@ plain words: "ChatGPT Plus trial ends in 2 days, then bills $20.00."
     one-line summary, a filled check for the pick), the launch offer line when it
     runs, then "Continue with <plan>" and "I have a license key". Someone on a
     plan sees its last day and "Pay for another month of <plan>" or "Switch to".
-    Not on sale: the rows without prices and a Done button.
+    Not on sale: the rows without prices and a Done button. Signed in, each
+    row shows the server's own quote (`getBuyerPrice`, from `get_account`),
+    because the payment is checked against it; a plan the server isn't selling
+    reads "Not on sale right now" and "Continue" is disabled, so nobody pays for
+    it. The sheet asks the server again when it opens and on the pay step.
   - pay: numbered steps. 1. "Pay ₱N with QR Ph" and the QR on a white card
     (the one fixed white in the app: QR codes need a light ground to scan in dark
     mode). Then one of three, depending on the buyer:
@@ -300,6 +304,9 @@ plain words: "ChatGPT Plus trial ends in 2 days, then bills $20.00."
       "Send for checking". After sending, the sheet shows "Payment sent" and one
       inset card with the amount, plan and reference; the plan turns on by
       itself when the owner approves it, with a "Subtrak <plan> is on" toast.
+      If the sheet is still open, it follows that payment: "Subtrak <plan> is
+      on" with its last day, or "Payment not approved" with the reason. It
+      never shows the QR again for a payment already sent.
     - signed out, receipt link set: 2. "Send your receipt" with a ready-made
       message in an inset box (amount, plan, order code like PLUS-29-K7Q2 from
       `lib/orderCode.ts`, and "Current key: <serial>" when renewing), "Copy
@@ -307,6 +314,7 @@ plain words: "ChatGPT Plus trial ends in 2 days, then bills $20.00."
     - signed out, no receipt link (accounts on): 2. "Sign in to send your
       payment".
     The subtitle says what the money buys; the price shows once, in step 1.
+    The sheet resets when it opens, never while it slides away.
   - key: `LicenseKeyForm`, one multi-line field, "Use this key", a plain error
     under the field (cut off, not valid, turned off, or ended on <date>).
   Settings shows "Free plan N of 3" and "Enter license key" while free, with a

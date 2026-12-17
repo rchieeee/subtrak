@@ -1,6 +1,7 @@
 import type { LaunchOffer, PaymentConfig } from '../config/payments';
 import type { PaidPlan } from '../types/subscription';
 import { ACCOUNTS_ON } from './backend';
+import type { PriceQuote } from './backend/types';
 import { getDaysUntil, isValidDateString } from './money';
 import { formatPeso, getOfferPrice } from './pricing';
 
@@ -92,6 +93,24 @@ export function describePlanPrice(price: PlanPrice): string {
   return price.firstMonth !== null
     ? `${formatPeso(price.firstMonth)} for the first month, then ${formatPeso(price.monthly)} a month`
     : `${formatPeso(price.monthly)} a month`;
+}
+
+/**
+ * The price a buyer sees and pays. Signed in, the server's quote wins, because
+ * the payment is checked against it: the amount on screen and the amount the
+ * owner looks for in GCash must be the same. Null: the server isn't selling
+ * that plan right now, so nobody should pay for it.
+ */
+export function getBuyerPrice(
+  config: PaymentConfig,
+  plan: PaidPlan,
+  today: string,
+  firstPurchase: boolean,
+  serverPrices: Record<PaidPlan, PriceQuote | null> | null | undefined
+): PlanPrice | null {
+  if (!serverPrices) return getPlanPrice(config, plan, today, firstPurchase);
+  const quote = serverPrices[plan];
+  return quote ? { monthly: quote.monthly, firstMonth: quote.firstMonth ? quote.amount : null } : null;
 }
 
 /** What to pay now. */

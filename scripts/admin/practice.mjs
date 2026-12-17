@@ -111,11 +111,15 @@ function lastEnded(periods, today) {
   return past[0] ? { plan: past[0].plan, on: past[0].until } : null;
 }
 
-/** What one month costs this account today, with the launch offer on a first purchase. */
-async function priceFor(db, accountId, plan, today) {
+/**
+ * What one month costs this account today, with the launch offer on a first
+ * purchase; null when the plan isn't on sale. Same as private.quote in
+ * supabase/setup.sql: the app shows it, and a payment records it.
+ */
+async function quoteFor(db, accountId, plan, today) {
   const config = await readPaymentConfig();
   const monthly = Number(config.monthlyPrice[plan]) || 0;
-  if (monthly <= 0) throw new PracticeError(400, 'That plan isn’t on sale.');
+  if (monthly <= 0) return null;
   const paidBefore = db.payments.some((p) => p.accountId === accountId && p.status !== 'rejected');
   const offer = config.launchOffer;
   const offerOn =
@@ -126,7 +130,13 @@ async function priceFor(db, accountId, plan, today) {
     today <= offer.endsOn &&
     offer.percentOff >= 1 &&
     offer.percentOff <= 90;
-  return { amount: offerOn ? getOfferPrice(monthly, offer.percentOff) : monthly, firstMonth: Boolean(offerOn) };
+  return { monthly, amount: offerOn ? getOfferPrice(monthly, offer.percentOff) : monthly, firstMonth: Boolean(offerOn) };
+}
+
+async function priceFor(db, accountId, plan, today) {
+  const quote = await quoteFor(db, accountId, plan, today);
+  if (!quote) throw new PracticeError(400, 'That plan isn’t on sale right now.');
+  return quote;
 }
 
 /* ---------- What the app calls ---------- */
@@ -216,7 +226,7 @@ function publicPayment(p) {
   };
 }
 
-export function getAccount(authorization) {
+export async function getAccount(authorization) {
   const db = load();
   const account = accountFor(db, authorization);
   const today = localToday();
@@ -226,6 +236,10 @@ export function getAccount(authorization) {
     grant: currentGrant(account.periods, today),
     ended: currentGrant(account.periods, today) ? null : lastEnded(account.periods, today),
     paidBefore: db.payments.some((p) => p.accountId === account.id && p.status !== 'rejected'),
+    prices: {
+      plus: await quoteFor(db, account.id, 'plus', today),
+      pro: await quoteFor(db, account.id, 'pro', today),
+    },
     payments: db.payments
       .filter((p) => p.accountId === account.id)
       .slice(-10)
