@@ -30,11 +30,12 @@ export interface BackendConfig {
 }
 
 export const BACKEND_CONFIG: BackendConfig = {
-  mode: 'practice',
+  mode: 'supabase',
   practiceUrl: 'http://localhost:4000',
   supabase: {
-    url: '',
-    publishableKey: '',
+    url: 'https://hzqkfojridutynwggwhz.supabase.co',
+    // Publishable by design: it only reaches what setup.sql opens up.
+    publishableKey: 'sb_publishable_wsBiffcjLlVJaqTtFHJCOg_gji8ucWc',
   },
   publicSignIn: false,
 };

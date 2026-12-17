@@ -51,7 +51,10 @@ In `src/config/backend.ts` set `mode: 'supabase'` and fill in:
 - `publishableKey`: **Project Settings → API Keys → Publishable key**
   (`sb_publishable_…`)
 
-Never use the **secret** or **service_role** key. The app refuses them.
+Never use the **secret** or **service_role** key. The app refuses them, and
+nothing in Subtrak needs them: leave them in the Supabase dashboard. If one ever
+ends up in a chat, a file or GitHub, delete it in **Project Settings → API Keys**
+and create a new one.
 
 ## 5. Sign in on the admin page
 
