@@ -24,7 +24,7 @@ export function EmptyState({
   return (
     <View style={styles.container}>
       <View style={styles.mascotWrap}>
-        <SubtrakMascot mood="chill" size={72} />
+        <SubtrakMascot mood="chill" size={72} interactive />
       </View>
       <Text
         style={[

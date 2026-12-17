@@ -2,7 +2,6 @@ import { BlurTargetView } from 'expo-blur';
 import { router } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated,
   Platform,
   Pressable,
   ScrollView,
@@ -12,6 +11,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
+import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CycleArcCard } from '../../../components/CycleArcCard';
 import { PeekingTrak } from '../../../components/PeekingTrak';
@@ -110,7 +110,10 @@ export default function DashboardScreen() {
   const [pokeBannerActive, setPokeBannerActive] = useState(false);
   const [justCommittedCount, setJustCommittedCount] = useState(0);
   const [overviewCycleIdx, setOverviewCycleIdx] = useState(0);
-  const [scrollY] = useState(() => new Animated.Value(0));
+  const scrollY = useSharedValue(0);
+  const handleScroll = useAnimatedScrollHandler((event) => {
+    scrollY.set(event.contentOffset.y);
+  });
 
   const pokeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
@@ -651,10 +654,10 @@ export default function DashboardScreen() {
   return (
     <View style={[styles.safe, { backgroundColor: colors.bg }]}>
       <BlurTargetView ref={overviewBlurRef} style={styles.blurTargetWrap}>
-        <ScrollView
+        <Animated.ScrollView
           ref={scrollRef}
           scrollEventThrottle={16}
-          onScroll={(evt) => scrollY.setValue(evt.nativeEvent.contentOffset.y)}
+          onScroll={handleScroll}
           contentContainerStyle={[
             styles.scrollContent,
             {
@@ -1142,7 +1145,7 @@ export default function DashboardScreen() {
               ) : null}
             </>
           )}
-        </ScrollView>
+        </Animated.ScrollView>
       </BlurTargetView>
 
       {/* Blur behind the status bar so scrolled content stays legible */}

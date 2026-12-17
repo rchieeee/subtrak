@@ -195,22 +195,58 @@ drawings, which must stay consistent:
 | `calm` | everything is fine |
 | `curious` | the person is exploring or setting up |
 | `alert` | a trial ends or a charge lands within 7 days (collar turns orange) |
-| `celebrate` | a plan was cancelled, money kept, or Trak was tapped |
+| `celebrate` | a plan was cancelled, money kept, or Trak was tapped or petted |
 | `chill` | nothing tracked yet |
 | `confused` | not found or error |
 
 **Anatomy**: neutral black fur (`#1C1C1E`, dark `#2C2C2E` with a `#636366` rim),
 white eyes with a highlight, coral nose `#FF8C73`, gray whiskers, and a green collar
-band with a charm (orange when alert).
+band with a charm (orange when alert). Colors come from `components/trak/palette.ts`.
 
-**Life** (shared hook `components/trak/useTrakIdle.ts`):
+**Rig** (`components/trak/`): one drawing, many moving parts.
 
-- **Blink**: every 2.6–5.8s, 120ms, with an occasional double blink.
-- **Idle glances**: on phones; web follows the pointer when `trackCursor` is set.
-- **Breathing**: 3.4s scale from the floor up.
-- **Tail sway**: around the tail root, with tempo by mood (celebrate fast, alert slow).
-- **Tap**: hop, happy face for 1s, and a light haptic (`lib/haptics.ts`).
-- All idle motion is off under Reduce Motion and on Traks smaller than 30px.
+| File | What it holds |
+|---|---|
+| `geometry.ts` | Every shape and pivot: both faces (seated 96×96, peeking 180×78), ears that rotate on their own pivots, the two-piece tail, the mood poses (face, head tilt, ear angles, breathing and tail tempo). Pure, tested. |
+| `motion.ts` | The motion vocabulary: springs by job (`pursuit`, `head`, `ear`, `land`, `settle`, `peek`, `enter`), curves (`EASE_OUT`, and `GRAVITY` only for falling), CSS loops (`BREATHE`, `swing`, `POP`, `floatUp`, `bob`). |
+| `useTrakLife.ts` | His mind: blinks, glances, ear twitches, head that follows his eyes, pointer gaze on the web. |
+| `TrakHead.tsx` | The head both drawings share, so he is one character. |
+
+**Life** (all of it on the UI thread or the compositor, never in React state):
+
+- **Eyes**: blink every 2.6–5.8s (70ms close, 130ms open), sometimes twice. Glances
+  are saccades (a fast jump, often with a blink); following the pointer is smooth
+  pursuit. The highlight moves less than the pupil, so the eye reads as round.
+- **Head**: tilts toward where he looks (up to 4°) on a slow spring; each mood has
+  a resting tilt (curious leans, confused tilts the other way).
+- **Ears**: rotate on their own pivots with a bouncy spring; a random flick every
+  5–11s; flat and sideways asleep.
+- **Breathing**: from the floor up, tempo by mood (asleep 2.3s, alert 1.25s).
+- **Tail**: two pieces, the tip a beat behind the base, so it waves; tempo by mood
+  (celebrate wags fast, alert barely moves).
+- **Marks**: `!` pops in when alert, `+` sparks when celebrating, `?` bobs when
+  confused, `z` drifts up while asleep.
+
+**Touch** (`interactive`):
+
+- **Press in**: he crouches at once (anticipation) and looks at your finger.
+- **Tap**: a hop with stretch on take-off and squash on landing, a happy face for
+  about a second, and one light haptic on landing.
+- **Hold** (420ms): petting. Happy face and a fine purr until you let go.
+- **Asleep** (`chill`): a tap wakes him with a stretch; he dozes off again after 7s.
+- `PeekingTrak` rises from behind the card on arrival, grips the edge, ducks a
+  little as you scroll, and his bubble pops when its message changes.
+
+**Rules for changing him**
+
+- Animate only transforms and opacity. Loops are CSS animations (compositor on the
+  web, UI thread on iOS and Android); reactions are shared values with springs.
+- No ease-in on anything you start; gravity easing only for falling.
+- One haptic per event, on the moment that matters (landing, not take-off).
+- Reduce Motion turns every loop and reaction off; he still changes face. Traks
+  under 30px stay still.
+- Check both themes and keep 60fps: the landing page and Overview hold 0 frames
+  over 25ms after load in Chrome.
 
 **Voice**: Trak talks only in the speech bubble. The bubble holds a short bold
 title (13/600, colored by tone) and one sentence of at most two lines. One fact,
@@ -222,7 +258,7 @@ plain words: "ChatGPT Plus trial ends in 2 days, then bills $20.00."
 - Hit targets are at least 44×44pt. Every pressable has `accessibilityRole` and a label;
   section titles use `accessibilityRole="header"`.
 - Decorative SVGs are hidden from assistive tech. Trak's button is labeled
-  "Trak, the Subtrak cat".
+  "Trak, the Subtrak cat" (asleep: "Trak, asleep"), with a hint that says what a tap does.
 - `useReducedMotion()` gates every non-essential animation.
 
 ## Logic the UI depends on

@@ -64,7 +64,7 @@ You are working on **Subtrak**, a privacy-first subscription tracker (Expo SDK 5
 ### Trak
 
 - Trak has two drawings, `SubtrakMascot` and `PeekingTrak`. Change them together so he stays one character.
-- Moods map to app state (see `DESIGN.md`). Idle life comes from `components/trak/useTrakIdle.ts`.
+- Moods map to app state (see `DESIGN.md`). His rig lives in `components/trak/` (shapes in `geometry.ts`, motion in `motion.ts`, behaviour in `useTrakLife.ts`); follow the motion rules in `DESIGN.md`.
 - Trak speaks only in his bubble: one fact, at most two lines.
 
 ### Logic guardrails

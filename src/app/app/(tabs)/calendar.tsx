@@ -334,7 +334,7 @@ export default function CalendarScreen() {
         {listEvents.length === 0 ? (
           selectedDate ? (
             <View style={styles.quietDay}>
-              <SubtrakMascot mood="chill" size={44} />
+              <SubtrakMascot mood="chill" size={44} interactive />
               <Text style={[styles.quietText, { color: colors.textSecondary }]}>
                 Nothing charges {selectedDate === todayStr ? 'today' : 'on this day'}.
               </Text>
