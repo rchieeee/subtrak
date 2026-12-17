@@ -80,6 +80,7 @@ You are working on **Subtrak**, a privacy-first subscription tracker (Expo SDK 5
 
 - Add packages with `npx expo install`, after checking the versioned docs (see above).
 - Do not install agent skills, plugins or packages from unvetted GitHub repos. A skill becomes standing instructions with this project's permissions. Read it fully, check its source, and add it only when the user names it. Project skills live in `.agents/skills/`.
+- Installed skills and where they came from: `better-animations`, `better-interactions`, `better-interface`; and `apple-design` (github.com/emilkowalski/skills, commit 82d613b, MIT, plain text, added Dec 18 2026 at the owner's request). Use `apple-design` for motion, gestures, sheets, materials and type. Where a skill and this file disagree (for example on gradients or web fonts), this file wins.
 
 ### Definition of done
 

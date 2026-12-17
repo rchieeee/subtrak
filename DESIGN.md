@@ -141,10 +141,18 @@ Tokens live in `src/theme/theme.tsx`. Read colors only through `useTheme().color
   (`DateField.web.tsx`). Quick chips ("Today", "+7 days") sit underneath.
 - **Switches**: tint track, white thumb (`SWITCH_THUMB`). On web, pass
   `activeThumbColor` too, or react-native-web draws the thumb teal.
-- **Sheets** (`components/ui/AnimatedModalShell`): the modal shows whenever
-  `visible` is true; internal `mounted` state only keeps it on screen during
-  the exit animation. Inset lists inside a dark sheet use `surfaceStrong`,
-  because the sheet itself is `surfaceElevated`.
+- **Sheets** (`components/ui/AnimatedModalShell`): pickers, Plans and the install
+  guide are `presentation="sheet"` (the default). Under 640px wide a sheet rises
+  from the bottom with a grabber and leaves the same way; wider, it sits in the
+  middle. Alerts and confirmations ("cancelled") are `presentation="dialog"`.
+  Motion follows `.agents/skills/apple-design`: a critically damped spring to
+  open; dragged by the grabber it follows the finger 1:1, can be caught
+  mid-flight, resists past fully open (rubber band), and on release goes to the
+  resting place nearest where the throw was heading, keeping the finger's speed
+  (`lib/sheetPhysics.ts`). Escape, the dimmed page and Close also close it.
+  Under Reduce Motion it cross-fades. The modal shows whenever `visible` is
+  true; `mounted` only keeps it on screen while it leaves. Inset lists inside a
+  dark sheet use `surfaceStrong`, because the sheet itself is `surfaceElevated`.
 
 ## Landing page
 

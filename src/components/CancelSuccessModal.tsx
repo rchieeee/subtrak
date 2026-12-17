@@ -42,6 +42,7 @@ export function CancelSuccessModal({
       visible={visible}
       onClose={onClose}
       dismissLabel="Dismiss savings dialog"
+      presentation="dialog"
       cardStyle={styles.card}
     >
       <View style={styles.mascotWrap}>
