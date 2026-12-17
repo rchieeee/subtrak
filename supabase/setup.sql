@@ -189,7 +189,6 @@ language sql stable set search_path = '' as $$
   )
 $$;
 
--- What one month costs this account today, with the launch offer on a first purchase.
 -- What one month of a plan costs this account today: the monthly price, or the
 -- launch offer's first-month price on a first purchase. Null when the plan isn't
 -- on sale. The app shows this exact amount, and submit_payment records it.
