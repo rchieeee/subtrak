@@ -59,5 +59,5 @@ export const PAYMENT_CONFIG: PaymentConfig = {
   receiptUrl: '',
   receiptChannel: '',
   licensePublicKey: '3U695YmewefVe+uYgJ2MFIwa3ECnxM7YEjR1krfkMuQ=',
-  revokedSerials: [],
+  revokedSerials: ['822B47C9'],
 };
