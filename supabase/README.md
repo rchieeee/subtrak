@@ -36,6 +36,10 @@ Never paste the App Password into the project or a chat.
 **SQL Editor → New query**, paste all of `setup.sql`, then **Run**. It is safe to
 run again after an update.
 
+It also holds the landing page's shared pet count for Trak (`public.pet_trak`):
+one number, no names. Until this has run since the pet count was added, the
+landing page shows only each visitor's own pets.
+
 ## 3. Make yourself the owner
 
 In the SQL Editor, run this with your own email, in lowercase:

@@ -49,6 +49,7 @@ import {
   validateSettings,
   describeKey,
 } from '../lib/keys.mjs';
+import { TRAK_CONFIG_FILE, readTrakVoice, setTrakVoice, soundPath } from '../lib/trakVoice.mjs';
 import * as practice from './practice.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -73,7 +74,7 @@ const SHARED = {
 
 const SECURITY_HEADERS = {
   'Content-Security-Policy':
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'no-store',
@@ -134,6 +135,8 @@ async function overview() {
     configFile: path.relative(ROOT, CONFIG_FILE),
     config,
     accountsPublic: ACCOUNTS_PUBLIC,
+    trakVoice: readTrakVoice(),
+    trakConfigFile: path.relative(ROOT, TRAK_CONFIG_FILE),
     sales: readSales().map((sale) => ({
       ...sale,
       state: revoked.has(sale.serial) ? 'off' : sale.validUntil && sale.validUntil < today ? 'ended' : 'works',
@@ -161,6 +164,7 @@ async function adminRoute(method, pathname, body) {
     return renewKey({ oldKey: body.oldKey, plan: body.plan || undefined, months: Number(body.months || 1), note: body.note });
   }
   if (pathname === '/admin-api/keys/check') return describeKey(body.key);
+  if (pathname === '/admin-api/trak-voice') return setTrakVoice(body.voice);
   if (pathname === '/admin-api/keys/revoke') return revokeSerial(body.serial);
   if (pathname === '/admin-api/practice/reset') {
     if (SUPABASE_ON) throw new practice.PracticeError(400, 'Real accounts can’t be cleared from here.');
@@ -252,6 +256,11 @@ const server = http.createServer(async (req, res) => {
       return res.end(fs.readFileSync(path.join(HERE, file)));
     }
     if (pathname === '/favicon.ico') return send(res, 204);
+    const sound = method === 'GET' ? soundPath(pathname) : null;
+    if (sound) {
+      res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'audio/wav' });
+      return res.end(fs.readFileSync(sound));
+    }
     if (method === 'GET' && SHARED[pathname]) {
       res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/javascript; charset=utf-8' });
       return res.end(stripTypeScriptTypes(fs.readFileSync(SHARED[pathname], 'utf8')));

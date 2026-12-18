@@ -66,6 +66,8 @@ You are working on **Subtrak**, a privacy-first subscription tracker (Expo SDK 5
 - Trak has two drawings, `SubtrakMascot` and `PeekingTrak`. Change them together so he stays one character.
 - Moods map to app state (see `DESIGN.md`). His rig lives in `components/trak/` (shapes in `geometry.ts`, motion in `motion.ts`, behaviour in `useTrakLife.ts`); follow the motion rules in `DESIGN.md`.
 - Trak speaks only in his bubble: one fact, at most two lines.
+- Trak's sounds (see `DESIGN.md`) play only right after someone touches him, respect the silent switch and the "Trak's sounds" setting, and come from `scripts/sounds/synth.mjs` (`npm run sounds`), never from downloaded audio.
+- The landing pet count sends only a number to `public.pet_trak`, only after a pet, and hides everyone's total when it can't be reached.
 
 ### Logic guardrails
 

@@ -109,6 +109,39 @@ describe('who can reach what', () => {
   });
 });
 
+describe('petting Trak', () => {
+  const pet = async (role, pets) =>
+    Number((await as(role, role === 'anon' ? null : users.ana, 'select public.pet_trak($1) as r', [pets]))[0].r);
+
+  test('anyone can pet him, signed in or not, and 0 only reads', async () => {
+    const start = await pet('anon', 0);
+    assert.equal(await pet('anon', 3), start + 3);
+    assert.equal(await pet('authenticated', 2), start + 5);
+    assert.equal(await pet('anon', 0), start + 5);
+  });
+
+  test('a call adds at most 30, and never takes pets away', async () => {
+    const start = await pet('anon', 0);
+    assert.equal(await pet('anon', 500), start + 30);
+    assert.equal(await pet('anon', -40), start + 30);
+    assert.equal(await pet('anon', null), start + 30);
+  });
+
+  test('everyone together adds at most 1,200 a minute', async () => {
+    await db.exec(`update private.trak_pets set window_start = now(), window_count = 1190 where id`);
+    const start = await pet('anon', 0);
+    assert.equal(await pet('anon', 30), start + 10);
+    assert.equal(await pet('anon', 30), start + 10);
+    await db.exec(`update private.trak_pets set window_start = now() - interval '61 seconds' where id`);
+    assert.equal(await pet('anon', 30), start + 40);
+  });
+
+  test('the count itself stays out of reach', async () => {
+    await failsWith(as('anon', null, 'select * from private.trak_pets'), '42501');
+    await failsWith(as('anon', null, 'update private.trak_pets set total = 0'), '42501');
+  });
+});
+
 describe('a new account', () => {
   test('starts with no plan, no payments and no list', async () => {
     const account = await call('ana', 'get_account');

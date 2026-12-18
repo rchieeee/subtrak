@@ -6,6 +6,7 @@ import {
   ScrollView,
   Share,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   useWindowDimensions,
@@ -37,11 +38,13 @@ import {
 } from '../../../lib/money';
 import { useAccountStore } from '../../../store/useAccountStore';
 import { useSubscriptionStore } from '../../../store/useSubscriptionStore';
+import { trakSnapshot, useTrakStore } from '../../../store/useTrakStore';
 import { useIsHydrated } from '../../../theme/motion';
 import {
   FONT_SANS,
   getCardElevation,
   RADIUS,
+  SWITCH_THUMB,
   TYPE_RULES,
   useTheme,
 } from '../../../theme/theme';
@@ -81,6 +84,11 @@ export default function SettingsScreen() {
   const removePaymentMethod = useSubscriptionStore((s) => s.removePaymentMethod);
   const loadDemoData = useSubscriptionStore((s) => s.loadDemoData);
   const resetAllData = useSubscriptionStore((s) => s.resetAllData);
+  const storedSoundsOn = useTrakStore((s) => s.soundsOn);
+  const trakSoundsOn = hydrated ? storedSoundsOn : true;
+  const setTrakSoundsOn = useTrakStore((s) => s.setSoundsOn);
+  const resetTrak = useTrakStore((s) => s.resetTrak);
+  const restoreTrak = useTrakStore((s) => s.restoreTrak);
   const restoreSnapshot = useSubscriptionStore((s) => s.restoreSnapshot);
 
   const [newPm, setNewPm] = useState('');
@@ -253,14 +261,19 @@ export default function SettingsScreen() {
       hasCompletedOnboarding,
       installNudgeDismissed,
     };
+    const prevTrak = trakSnapshot();
     resetAllData();
+    resetTrak();
     setResetDialogVisible(false);
     showToast({
       message: 'Deleted all local data',
       detail: `${prevSnapshot.subscriptions.length} subscriptions removed`,
       tone: 'warning',
       undoLabel: 'Undo',
-      onUndo: () => restoreSnapshot(prevSnapshot),
+      onUndo: () => {
+        restoreSnapshot(prevSnapshot);
+        restoreTrak(prevTrak);
+      },
     });
   };
 
@@ -437,6 +450,23 @@ export default function SettingsScreen() {
               size="sm"
             />
           </View>
+          <ListRow
+            icon="volume-high-outline"
+            title="Trak’s sounds"
+            subtitle="Only when you tap or hold him"
+            accessory={
+              <Switch
+                value={trakSoundsOn}
+                onValueChange={setTrakSoundsOn}
+                trackColor={{ false: colors.borderStrong, true: colors.accent }}
+                thumbColor={SWITCH_THUMB}
+                ios_backgroundColor={colors.borderStrong}
+                // react-native-web draws the "on" thumb teal unless told otherwise.
+                {...({ activeThumbColor: SWITCH_THUMB } as object)}
+                accessibilityLabel="Trak’s sounds"
+              />
+            }
+          />
         </ListSection>
 
         <ListSection

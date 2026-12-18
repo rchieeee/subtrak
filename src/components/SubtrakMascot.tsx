@@ -11,6 +11,8 @@ import Animated, {
 import Svg, { Circle, Ellipse, Line, Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 import { impactFeedback, tapFeedback } from '../lib/haptics';
+import { playTrakSound, preloadTrakSounds, startPurr, stopPurr, warmUpTrakSounds } from '../lib/trakSound';
+import { FRESH_STREAK, nextChirp } from '../lib/trakVoice';
 import { useReducedMotion } from '../theme/motion';
 import { useTheme } from '../theme/theme';
 import {
@@ -41,6 +43,10 @@ interface SubtrakMascotProps {
   interactive?: boolean;
   animateEntrance?: boolean;
   onInteract?: () => void;
+  /** Called once for each pet: a tap, or the start of a hold. */
+  onPet?: () => void;
+  /** Change this number to make him cheer: two hops and his happy trill. */
+  cheerKey?: number;
   /** On the web, his eyes follow the pointer. */
   trackCursor?: boolean;
   /**
@@ -66,6 +72,8 @@ export function SubtrakMascot({
   interactive = false,
   animateEntrance = false,
   onInteract,
+  onPet,
+  cheerKey,
   trackCursor = false,
   idle,
 }: SubtrakMascotProps) {
@@ -80,6 +88,8 @@ export function SubtrakMascot({
   const happyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sleepTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cheerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const purring = useRef(false);
+  const streak = useRef(FRESH_STREAK);
   const rootRef = useRef<React.ComponentRef<typeof View>>(null);
 
   const sleeping = mood === 'chill' && !awake;
@@ -168,6 +178,7 @@ export function SubtrakMascot({
       for (const timer of [happyTimer, sleepTimer, cheerTimer]) {
         if (timer.current) clearTimeout(timer.current);
       }
+      if (purring.current) stopPurr();
     };
   }, []);
 
@@ -179,6 +190,28 @@ export function SubtrakMascot({
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(fn, ms);
   };
+
+  // A cheer asked for from outside (a pet milestone): it waits for the tap's
+  // own hop to land, then two happy hops with his trill.
+  const lastCheer = useRef(cheerKey);
+  useEffect(() => {
+    if (cheerKey === undefined || cheerKey === lastCheer.current) return;
+    lastCheer.current = cheerKey;
+    restart(
+      cheerTimer,
+      () => {
+        playTrakSound('cheer');
+        setHappy(true);
+        restart(happyTimer, () => setHappy(false), 1300);
+        if (!alive) return;
+        hopUp(size * 0.14, false);
+        cheerTimer.current = setTimeout(() => hopUp(size * 0.09, true), 430);
+      },
+      380
+    );
+    // hopUp and restart only touch refs and shared values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cheerKey]);
 
   const wake = () => {
     setAwake(true);
@@ -192,6 +225,7 @@ export function SubtrakMascot({
   };
 
   const handlePressIn = (event: GestureResponderEvent) => {
+    warmUpTrakSounds();
     if (!alive) return;
     // Anticipation: he crouches the instant a finger lands, and looks at it.
     sx.set(withTiming(1.05, { duration: 90, easing: EASE_OUT }));
@@ -204,6 +238,10 @@ export function SubtrakMascot({
   };
 
   const handlePressOut = () => {
+    if (purring.current) {
+      purring.current = false;
+      stopPurr();
+    }
     if (petting) {
       setPetting(false);
       purr.set(withTiming(1, { duration: 160 }));
@@ -215,10 +253,15 @@ export function SubtrakMascot({
 
   const handlePress = () => {
     onInteract?.();
+    onPet?.();
     if (sleeping) {
       wake();
+      playTrakSound('wake');
       return;
     }
+    const chirp = nextChirp(streak.current, Date.now());
+    streak.current = chirp.streak;
+    playTrakSound('chirp', { pitch: chirp.pitch });
     setHappy(true);
     restart(happyTimer, () => setHappy(false), 1100);
     if (mood === 'chill') restart(sleepTimer, () => setAwake(false), AWAKE_MS);
@@ -232,6 +275,9 @@ export function SubtrakMascot({
       restart(sleepTimer, () => setAwake(false), AWAKE_MS);
     }
     setPetting(true);
+    purring.current = true;
+    startPurr();
+    onPet?.();
     tapFeedback();
     if (alive) {
       // Purring: a fine, quick tremble.
@@ -393,6 +439,7 @@ export function SubtrakMascot({
       onPressOut={handlePressOut}
       onPress={handlePress}
       onLongPress={handleLongPress}
+      onHoverIn={preloadTrakSounds}
       delayLongPress={420}
       hitSlop={6}
       accessibilityRole="button"

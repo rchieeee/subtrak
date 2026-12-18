@@ -85,12 +85,23 @@ create table if not exists private.lists (
   updated_at timestamptz not null default now()
 );
 
+-- Everyone's pets for Trak on the landing page. One row holding a number:
+-- nothing about who petted him. The window columns cap how fast it can grow.
+create table if not exists private.trak_pets (
+  id boolean primary key default true check (id),
+  total bigint not null default 0 check (total >= 0),
+  window_start timestamptz not null default now(),
+  window_count integer not null default 0 check (window_count >= 0)
+);
+insert into private.trak_pets (id) values (true) on conflict (id) do nothing;
+
 -- Locked by default: no policies, so nothing but these functions gets in.
 alter table private.settings enable row level security;
 alter table private.admins enable row level security;
 alter table private.payments enable row level security;
 alter table private.plan_periods enable row level security;
 alter table private.lists enable row level security;
+alter table private.trak_pets enable row level security;
 revoke all on all tables in schema private from public;
 
 -- ─── Helpers (not callable from the app) ────────────────────────────────────
@@ -483,6 +494,34 @@ language sql stable set search_path = '' as $$
   select jsonb_build_object('ok', true, 'schema', 1)
 $$;
 
+-- Pets for Trak from the landing page. Anyone may call it, signed in or not:
+-- it takes a number and nothing else, and returns everyone's new total.
+-- At most 30 a call and 1,200 a minute from everyone together, so a script
+-- can't run the count up fast. 0 just reads the total.
+create or replace function public.pet_trak(p_pets integer default 0) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare
+  wanted integer := least(greatest(coalesce(p_pets, 0), 0), 30);
+  counter private.trak_pets;
+begin
+  if wanted = 0 then
+    return (select t.total from private.trak_pets t where t.id);
+  end if;
+  select * into counter from private.trak_pets t where t.id for update;
+  if counter.window_start < now() - interval '1 minute' then
+    counter.window_start := now();
+    counter.window_count := 0;
+  end if;
+  wanted := least(wanted, greatest(1200 - counter.window_count, 0));
+  update private.trak_pets t
+  set total = t.total + wanted,
+      window_start = counter.window_start,
+      window_count = counter.window_count + wanted
+  where t.id
+  returning t.total into counter.total;
+  return counter.total;
+end $$;
+
 -- ─── Who may call what ──────────────────────────────────────────────────────
 
 do $$
@@ -507,8 +546,10 @@ begin
       execute format('grant execute on function %s to authenticated', f);
     end if;
   end loop;
+  revoke all on function public.pet_trak(integer) from public;
   if exists (select 1 from pg_roles where rolname = 'anon') then
     grant execute on function public.subtrak_health() to anon, authenticated;
+    grant execute on function public.pet_trak(integer) to anon, authenticated;
   end if;
 end $$;
 

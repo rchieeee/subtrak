@@ -22,6 +22,8 @@ import Animated, {
 import Svg, { Circle, Ellipse, Line, Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 import { impactFeedback, tapFeedback } from '../lib/haptics';
+import { playTrakSound, preloadTrakSounds, warmUpTrakSounds } from '../lib/trakSound';
+import { FRESH_STREAK, nextChirp } from '../lib/trakVoice';
 import { useReducedMotion } from '../theme/motion';
 import { FONT_SANS, useTheme, Z_INDEX } from '../theme/theme';
 import { MOOD_POSES, PEEK_FACE, originOf } from './trak/geometry';
@@ -125,6 +127,7 @@ export function PeekingTrak({
   }, [message, pillText, alive, bubble]);
 
   const handlePressIn = (event: GestureResponderEvent) => {
+    warmUpTrakSounds();
     if (!alive) return;
     sx.set(withTiming(1.04, { duration: 90, easing: EASE_OUT }));
     sy.set(withTiming(0.94, { duration: 90, easing: EASE_OUT }));
@@ -178,6 +181,15 @@ export function PeekingTrak({
     );
     // The paws push off the rim, then hold on again.
     grip.set(withSequence(withTiming(1, { duration: 90 }), withSpring(0, SPRING.land)));
+  };
+
+  // Touching Trak himself chirps; the bubble only changes the tip.
+  const streak = useRef(FRESH_STREAK);
+  const handleHeadPress = () => {
+    const chirp = nextChirp(streak.current, Date.now());
+    streak.current = chirp.streak;
+    playTrakSound('chirp', { pitch: chirp.pitch });
+    handlePress();
   };
 
   const headStyle = useAnimatedStyle(() => {
@@ -258,10 +270,13 @@ export function PeekingTrak({
         {/* Head: behind the card's top edge */}
         <View style={styles.headAnchor} pointerEvents="box-none">
           <Pressable
-            onPress={handlePress}
+            onPress={handleHeadPress}
             onPressIn={handlePressIn}
             onPressOut={handlePressOut}
-            onHoverIn={() => setHovered(true)}
+            onHoverIn={() => {
+              setHovered(true);
+              preloadTrakSounds();
+            }}
             onHoverOut={() => setHovered(false)}
             hitSlop={8}
             accessibilityRole="button"

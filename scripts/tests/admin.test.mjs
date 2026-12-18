@@ -115,3 +115,51 @@ describe('owner price sync', () => {
     assert.equal(pricesMatch({ ...settings, offer_starts: null, offer_ends: null }, noOffer), true);
   });
 });
+
+describe('Trak’s voice on the admin page', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { readTrakVoice, setTrakVoice, soundPath, TRAK_CONFIG_FILE, SOUNDS_DIR } = await import('../lib/trakVoice.mjs');
+  const { VOICES } = await import('../sounds/synth.mjs');
+
+  const copyConfig = () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'subtrak-voice-'));
+    const file = path.join(dir, 'trak.ts');
+    fs.copyFileSync(TRAK_CONFIG_FILE, file);
+    return file;
+  };
+
+  it('the app and the sound maker list the same voices', () => {
+    const text = fs.readFileSync(TRAK_CONFIG_FILE, 'utf8');
+    const listed = /TRAK_VOICES: readonly TrakVoice\[\] = \[([^\]]*)\]/.exec(text)[1];
+    assert.deepEqual(listed.match(/'([a-z]+)'/g).map((v) => v.slice(1, -1)), VOICES);
+    assert.ok(VOICES.includes(readTrakVoice()));
+  });
+
+  it('changes only the voice line, and only to a real voice', () => {
+    const file = copyConfig();
+    const before = fs.readFileSync(file, 'utf8');
+    setTrakVoice('low', file);
+    assert.equal(readTrakVoice(file), 'low');
+    const after = fs.readFileSync(file, 'utf8');
+    assert.equal(after.replace("= 'low';", "= 'soft';"), before.replace(/= '[a-z]+';/, "= 'soft';"));
+    assert.throws(() => setTrakVoice('loud', file), /Pick soft, squeaky or low/);
+    assert.throws(() => setTrakVoice("soft'; alert(1); '", file), /Pick/);
+    assert.equal(readTrakVoice(file), 'low');
+  });
+
+  it('serves only Trak’s own sound files', () => {
+    assert.equal(soundPath('/sounds/trak-soft-chirp.wav'), path.join(SOUNDS_DIR, 'trak-soft-chirp.wav'));
+    assert.equal(soundPath('/sounds/trak-purr.wav'), path.join(SOUNDS_DIR, 'trak-purr.wav'));
+    for (const bad of ['/sounds/../package.json', '/sounds/trak-soft-chirp.wav/', '/sounds/trak-loud-chirp.wav', '/sounds/%2e%2e/x.wav', '/sounds/trak-soft-chirp.mp3']) {
+      assert.equal(soundPath(bad), null, bad);
+    }
+  });
+
+  it('the page may play sounds from itself and nowhere else', () => {
+    const server = fs.readFileSync(new URL('../admin/server.mjs', import.meta.url), 'utf8');
+    assert.match(server, /media-src 'self';/);
+    assert.match(server, /default-src 'none'/);
+  });
+});

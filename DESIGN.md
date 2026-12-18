@@ -162,8 +162,17 @@ your card." / "Subtrak keeps a list of what you pay for, shows what charges
 next, and flags free trials before they turn into bills."
 
 1. Hero, alone on the first screen: Trak (entrance once, follows the pointer),
-   the headline, the sentence, "Open Subtrak" and (web, not installed) "Install
-   the app", then "Free. No account needed."
+   his pet line, the headline, the sentence, "Open Subtrak" and (web, not
+   installed) "Install the app", then "Free. No account needed."
+   - **Pet line** (`components/landing/HeroTrak`, `PetLine`): "Tap Trak to pet
+     him." until the first pet, then "12 pets from you · 18,204 from everyone"
+     (13pt, numbers 600 and tabular, rolling digits that rest under Reduce
+     Motion), with the speaker switch for his sounds beside it. A tap or a hold
+     is one pet; 10, 50, 100, 500, 1,000… earn a cheer (two hops and his trill).
+   - Your count stays in the browser. Everyone's is one number in Supabase
+     (`public.pet_trak`): nothing is sent until someone pets him on this visit,
+     then only a number in small batches (`lib/petSender.ts`). If it can't be
+     reached, only "from you" shows; never a made-up total.
 2. "What do you pay each month?": the app's own Trak and spending dial
    (`PeekingTrak` + `CycleArcCard`), driven by service chips and a currency
    control. Trak's line adds the one figure the dial doesn't show (per day).
@@ -244,6 +253,26 @@ band with a charm (orange when alert). Colors come from `components/trak/palette
 - **Asleep** (`chill`): a tap wakes him with a stretch; he dozes off again after 7s.
 - `PeekingTrak` rises from behind the card on arrival, grips the edge, ducks a
   little as you scroll, and his bubble pops when its message changes.
+
+**Sound** (`lib/trakSound.ts` on the web, `trakSound.native.ts` on phones):
+
+| Event | Sound |
+|---|---|
+| Tap | a short "mrrp" chirp at take-off. Quick taps climb in pitch (up to +15%), and every chirp wobbles ±3% so a run never sounds machine-made. |
+| Hold | a purr that fades in and fades out when you let go |
+| Waking him | a small yawn |
+| Cancel success, pet milestones | a happy trill with his collar bell |
+
+- He only makes a sound right after someone touches him (or taps "Mark as
+  cancelled"). Never on load, never on a timer.
+- Quiet (60% volume, levels matched), mixed with music, silent when the iPhone
+  is on silent. "Trak's sounds" in Settings and the speaker on the landing page
+  turn them off; on by default.
+- A sound that would start late is skipped rather than played out of sync.
+- The sounds are synthesized from numbers in `scripts/sounds/synth.mjs` (no
+  recordings). Change them there, run `npm run sounds`, and pick the voice
+  (soft, squeaky or low) on the admin page; `npm run test:scripts` checks the
+  files match the code, stay under −3 dBFS and never click.
 
 **Rules for changing him**
 

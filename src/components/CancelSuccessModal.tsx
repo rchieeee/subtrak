@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { formatCurrency } from '../lib/money';
 import { formatSavingsEquivalent } from '../lib/savingsCopy';
+import { playTrakSound } from '../lib/trakSound';
 import {
   FONT_SANS,
   RADIUS,
@@ -36,6 +37,14 @@ export function CancelSuccessModal({
   const { colors } = useTheme();
   const equivalent = formatSavingsEquivalent(yearlySaved, currency);
   const formattedYearly = `+${formatCurrency(yearlySaved, currency)}`;
+
+  // He trills with his first happy hop. This only opens after someone taps
+  // "Mark as cancelled", so the sound always answers a touch.
+  useEffect(() => {
+    if (!visible) return;
+    const timer = setTimeout(() => playTrakSound('cheer'), 160);
+    return () => clearTimeout(timer);
+  }, [visible]);
 
   return (
     <AnimatedModalShell

@@ -143,6 +143,16 @@ section > .actions { padding-left: 0; }
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .btn { transition: none; } .btn:active { transform: none; } }
 
+/* Trak's voices: name on the left, play buttons and the choice on the right. */
+.voice .actions { gap: 8px; }
+.voice .in-use { min-width: 112px; text-align: center; }
+@media (max-width: 600px) {
+  .item.voice { flex-wrap: wrap; }
+  .voice .main { flex-basis: 100%; }
+  .voice .actions { flex-wrap: wrap; }
+  .voice .in-use { min-width: 0; text-align: left; padding-left: 4px; }
+}
+
 .result { margin-top: 12px; padding: 16px 16px 0; }
 .result .actions { padding-left: 0; }
 .result-title { margin: 0 0 8px; font-weight: 600; }

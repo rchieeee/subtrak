@@ -20,11 +20,11 @@ import {
   TrialVisual,
   WorthVisual,
 } from '../components/landing/LandingVisuals';
+import { HeroTrak } from '../components/landing/HeroTrak';
 import { PlansSection } from '../components/landing/PlansSection';
 import { PeekingTrak } from '../components/PeekingTrak';
 import { QRCodeBox } from '../components/QRCodeBox';
 import { ServiceBadge } from '../components/ServiceBadge';
-import { SubtrakMascot } from '../components/SubtrakMascot';
 import { AppIcon, type AppIconName } from '../components/ui/AppIcon';
 import { Button } from '../components/ui/Button';
 import { FrostedSurface } from '../components/ui/FrostedSurface';
@@ -121,7 +121,7 @@ const PRIVACY: { icon: AppIconName; title: string; body: string }[] = [
   {
     icon: 'cloud-outline',
     title: 'Stays on your device',
-    body: 'Your list is saved on this phone or in this browser. Nothing is sent to a server.',
+    body: 'Your list is saved on this phone or in this browser. It’s never sent to a server.',
   },
   {
     icon: 'download-outline',
@@ -383,13 +383,7 @@ export default function LandingPage() {
       >
         {/* Hero: alone on the first screen */}
         <View style={[styles.hero, { minHeight: heroMinHeight }]}>
-          <SubtrakMascot
-            mood="calm"
-            size={isWide ? 104 : 88}
-            interactive
-            trackCursor
-            animateEntrance
-          />
+          <HeroTrak size={isWide ? 104 : 88} />
           <Text
             accessibilityRole="header"
             style={[

@@ -282,6 +282,66 @@ function renderAccounts() {
   );
 }
 
+/* ---------- Trak's sounds ---------- */
+
+const VOICES = [
+  { id: 'soft', name: 'Soft', about: 'Warm and gentle, in the middle of his range.' },
+  { id: 'squeaky', name: 'Squeaky', about: 'Higher and quicker, like a kitten.' },
+  { id: 'low', name: 'Low', about: 'Deeper and slower, a calm grown-up cat.' },
+];
+const SOUNDS = [
+  { id: 'chirp', name: 'Chirp', about: 'tap' },
+  { id: 'wake', name: 'Wake', about: 'waking up' },
+  { id: 'cheer', name: 'Cheer', about: 'cheer' },
+];
+
+let playing = null;
+function play(file) {
+  if (playing) {
+    playing.pause();
+    playing.currentTime = 0;
+  }
+  playing = new Audio(`/sounds/${file}`);
+  playing.volume = 0.6;
+  playing.play().catch(() => toast('Couldn’t play it. Check the sound on this computer.'));
+}
+
+async function useVoice(voice) {
+  try {
+    await api('/admin-api/trak-voice', { voice: voice.id });
+    toast(`Trak now uses the ${voice.name.toLowerCase()} voice after you deploy`);
+    await refresh();
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+function renderTrak() {
+  $('trak-hint').textContent = `Listen to each voice, then pick one. Saved in ${overview.trakConfigFile}; the app uses it after you deploy.`;
+  $('voice-list').replaceChildren(
+    ...VOICES.map((voice) => {
+      const inUse = overview.trakVoice === voice.id;
+      return h('div', { class: 'item voice' },
+        h('div', { class: 'main' },
+          h('p', { class: 'title' }, voice.name),
+          h('p', { class: 'meta' }, voice.about)),
+        h('div', { class: 'actions' },
+          ...SOUNDS.map((sound) =>
+            h('button', {
+              type: 'button',
+              class: 'btn small',
+              'aria-label': `Play the ${voice.name.toLowerCase()} ${sound.name.toLowerCase()}`,
+              onclick: () => play(`trak-${voice.id}-${sound.id}.wav`),
+            }, sound.name)),
+          inUse
+            ? h('span', { class: 'side works in-use' }, 'In use')
+            : h('button', { type: 'button', class: 'btn small primary', onclick: () => useVoice(voice) }, 'Use this voice')));
+    })
+  );
+}
+
+$('play-purr').addEventListener('click', () => play('trak-purr.wav'));
+
 function render() {
   today = overview.today;
   $('today-line').textContent = `On this computer only. Today is ${friendlyDate(today)}.`;
@@ -290,6 +350,7 @@ function render() {
   renderPayments();
   renderSales();
   renderAccounts();
+  renderTrak();
   if (!configFilled) {
     fillConfig(overview.config);
     configFilled = true;
