@@ -1,8 +1,8 @@
 # Subtrak — Ship-Ready Progress
 
 **Branch:** `ship-ready` (branched cleanly off `main` `ca1030f`, never modifying `main` or pushing)  
-**Current Phase:** Phase 8 — Independent Review Round 1 fixes implemented; running final verification and Round 2 review  
-**Next Step:** Complete Phase 8 Round 2 review, then write `docs/FINAL_REPORT.md` (Phase 9).
+**Current Phase:** Phase 9 complete — **Ship-Ready Pass Done**  
+**Next Step:** Owner review of `docs/FINAL_REPORT.md`, completion of owner-only Supabase dashboard steps (if enabling public accounts), and approval to merge `ship-ready` → `main` / deploy.
 
 ---
 
@@ -32,8 +32,8 @@
 | Phase 5 | Trak foreground-only lifecycle pause (`visibilitychange` / `AppState`) + unit tests | Verified | `lifecycle.test.ts` + 21/21 Jest suites (`08f7c50`) |
 | Phase 6 | Committed `npm run test:e2e` suite (adversarial forms, double-submit, backup restore, 1,000-record stress, offline/reconnect, reduced transparency, CWV) | Verified | Passed twice in a row; LCP 68–76ms (landing), CLS 0 (`44417b0`) |
 | Phase 7 | Root `README.md`, `.env.example`, `docs/USER_GUIDE.md`, release/rollback guide, clean-clone test | Verified | Clean clone passed `INSTALL`, `TSC`, `LINT`, `JEST`, `SCRIPTS`, `DOCTOR`, `BUILD`, `E2E` (`e37e342`) |
-| Phase 8 | Independent read-only review subagent (Round 1 caught 9 items; all 9 fixed + regression tests added; awaiting Round 2 sign-off) | In Progress | Round 1 report resolved |
-| Phase 9 | `docs/FINAL_REPORT.md` handover | Pending | After Round 2 sign-off |
+| Phase 8 | Independent read-only review subagent (Round 1 caught 9 items; all 9 fixed + regression tests added; Round 2 signed off with 0 blocking issues) | Verified | Round 2 PASS on `08e1a27` |
+| Phase 9 | `docs/FINAL_REPORT.md` handover, before/after comparison, test table, manual steps, and 5-minute demo script | Verified | `docs/FINAL_REPORT.md` written & committed |
 
 ---
 
