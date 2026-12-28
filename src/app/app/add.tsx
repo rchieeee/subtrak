@@ -437,6 +437,7 @@ export default function AddEditSubscriptionScreen() {
           >
             <Pressable
               onPress={() => setTemplateCategory('all')}
+              hitSlop={{ top: 5, bottom: 5 }}
               accessibilityRole="button"
               accessibilityState={{ selected: templateCategory === 'all' }}
               style={[
@@ -446,11 +447,8 @@ export default function AddEditSubscriptionScreen() {
                     templateCategory === 'all'
                       ? colors.accent
                       : colors.surface,
-                  borderColor:
-                    templateCategory === 'all'
-                      ? colors.accent
-                      : colors.border,
                 },
+                templateCategory !== 'all' && getCardElevation(isDark),
               ]}
             >
               <Text
@@ -473,6 +471,7 @@ export default function AddEditSubscriptionScreen() {
                 <Pressable
                   key={cat.id}
                   onPress={() => setTemplateCategory(cat.id)}
+                  hitSlop={{ top: 5, bottom: 5 }}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                   style={[
@@ -481,8 +480,8 @@ export default function AddEditSubscriptionScreen() {
                       backgroundColor: active
                         ? colors.accent
                         : colors.surface,
-                      borderColor: active ? colors.accent : colors.border,
                     },
+                    !active && getCardElevation(isDark),
                   ]}
                 >
                   <Text
@@ -1335,6 +1334,7 @@ const styles = StyleSheet.create({
   },
   headerBackBtn: {
     minHeight: 44,
+    minWidth: 76,
     flexDirection: 'row',
     alignItems: 'center',
   },
@@ -1349,7 +1349,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerSpacer: {
-    width: 72,
+    width: 76,
   },
   pickContent: {
     width: '100%',
@@ -1367,11 +1367,11 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.control,
     paddingLeft: 12,
     paddingRight: 8,
-    height: 40,
+    height: 44,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 16,
     height: '100%',
   },
   clearBtn: {
@@ -1382,24 +1382,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tplCatScroll: {
-    maxHeight: 38,
+    maxHeight: 42,
     flexGrow: 0,
   },
   tplCatContent: {
-    gap: 6,
+    gap: 8,
     alignItems: 'center',
+    paddingVertical: 2,
     paddingRight: 16,
   },
   tplCatChip: {
-    minHeight: 34,
-    paddingHorizontal: 11,
-    borderRadius: 9,
-    borderWidth: 1,
+    height: 34,
+    paddingHorizontal: 14,
+    borderRadius: 17,
     justifyContent: 'center',
   },
   tplCatText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '500',
   },
   groupedListCard: {
     borderRadius: RADIUS.outer,
@@ -1537,13 +1537,13 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   smallInput: {
-    width: 68,
+    width: 72,
     borderWidth: 1,
     borderRadius: RADIUS.control,
     paddingHorizontal: 10,
-    height: 36,
+    height: 44,
     textAlign: 'center',
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '600',
   },
   switchRow: {

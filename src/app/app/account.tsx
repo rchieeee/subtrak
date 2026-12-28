@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AlertDialog } from '../../components/ui/AlertDialog';
 import { AppIcon } from '../../components/ui/AppIcon';
@@ -82,7 +82,8 @@ export default function AccountScreen() {
           <View style={[styles.card, styles.pad, { backgroundColor: colors.surface }, getCardElevation(isDark)]}>
             <Text style={[styles.cardTitle, { color: colors.text }]}>Accounts aren’t available yet</Text>
             <Text style={[styles.body, { color: colors.textSecondary }]}>
-              Your list stays on this device. To move it to another one, use Export backup in Settings.
+              Your list stays on this device. To move it to another one, use{' '}
+              {Platform.OS === 'web' ? 'Download backup' : 'Export backup'} and Import backup in Settings.
             </Text>
           </View>
         ) : session ? (

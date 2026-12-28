@@ -31,6 +31,49 @@ html, body, #root {
   html, body, #root {
     background-color: #000000;
   }
+  *:focus-visible {
+    outline-color: #30D158;
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-frosted][data-frosted-theme="light"] {
+    background-color: #FFFFFF !important;
+  }
+  [data-frosted="bar"][data-frosted-theme="light"] {
+    background-color: #F2F2F7 !important;
+  }
+  [data-frosted][data-frosted-theme="dark"] {
+    background-color: #1C1C1E !important;
+  }
+  [data-frosted="bar"][data-frosted-theme="dark"] {
+    background-color: #000000 !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  [data-frosted] {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  [data-frosted][data-frosted-theme="light"] {
+    background-color: #FFFFFF !important;
+  }
+  [data-frosted="bar"][data-frosted-theme="light"] {
+    background-color: #F2F2F7 !important;
+  }
+  [data-frosted][data-frosted-theme="dark"] {
+    background-color: #1C1C1E !important;
+  }
+  [data-frosted="bar"][data-frosted-theme="dark"] {
+    background-color: #000000 !important;
+  }
+}
+@media (prefers-contrast: more) {
+  [data-frosted][data-frosted-theme="light"] {
+    border-color: rgba(0, 0, 0, 0.35) !important;
+  }
+  [data-frosted][data-frosted-theme="dark"] {
+    border-color: rgba(255, 255, 255, 0.40) !important;
+  }
 }
 [role="heading"], h1, h2, h3 {
   text-wrap: balance;

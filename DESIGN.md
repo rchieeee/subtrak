@@ -125,7 +125,12 @@ Tokens live in `src/theme/theme.tsx`. Read colors only through `useTheme().color
 - **Filter chips**: capsules in a horizontal scroll; selected chips are
   tint-filled with `onAccent` text. Only offer filters that match something
   (Subscriptions shows the categories the person actually has).
-- **Tab bar**: floating frosted capsule, tint for the active tab.
+- **Tab bar**: floating frosted capsule, tint for the active tab. Never stack a
+  second floating frosted bar above it (onboarding places its primary commit
+  button inline inside the setup card). On the web, `FrostedSurface` emits
+  `data-frosted` and falls back to opaque system surfaces under `@supports not
+  (backdrop-filter)`, `prefers-reduced-transparency: reduce`, and
+  `prefers-contrast: more`.
 - **Calendar**: the month sits in a card with "December **2026**" and plain tint
   chevrons (no boxed buttons). Today's number is tint and bold; the selected day
   is a filled tint circle. A charge day shows the service's icon under the

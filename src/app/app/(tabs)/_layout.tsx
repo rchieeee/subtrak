@@ -568,7 +568,6 @@ export default function AppTabsLayout() {
                         width: deskW,
                         height: deskH,
                         backgroundColor: colors.surfaceStrong,
-                        borderColor: colors.border,
                       },
                     ]}
                   />
@@ -690,7 +689,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     borderRadius: 9,
-    borderWidth: 1,
   },
   navItem: {
     paddingHorizontal: 12,

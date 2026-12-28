@@ -107,8 +107,13 @@ export function FrostedSurface({
         : {}),
     } as unknown as ViewStyle;
 
+    const webDataProps = {
+      dataSet: { frosted: variant, frostedTheme: isDark ? 'dark' : 'light' },
+    } as unknown as ViewProps;
+
     return (
       <View
+        {...webDataProps}
         pointerEvents={pointerEvents}
         style={[
           { backgroundColor: webBg },

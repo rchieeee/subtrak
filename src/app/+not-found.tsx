@@ -8,6 +8,7 @@ import {
   FONT_SANS,
   getCardElevation,
   RADIUS,
+  TABULAR_NUMS,
   useTheme,
 } from '../theme/theme';
 
@@ -27,6 +28,7 @@ export default function NotFoundScreen() {
         <Text
           style={[
             styles.code,
+            TABULAR_NUMS,
             { color: colors.textMuted, fontFamily: FONT_NUMERIC },
           ]}
         >
@@ -47,7 +49,7 @@ export default function NotFoundScreen() {
         </Text>
         <View style={styles.actions}>
           <Button
-            label="Open tracker"
+            label="Open Subtrak"
             variant="accent"
             size="md"
             onPress={() => router.push('/app')}
@@ -93,8 +95,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 15,
+    lineHeight: 20,
     textAlign: 'center',
     marginBottom: 8,
   },

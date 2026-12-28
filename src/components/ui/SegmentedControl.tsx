@@ -168,9 +168,10 @@ export function SegmentedControl<T extends string>({
   const activeBg = isDark ? '#636366' : '#FFFFFF';
   const activeBorder = isDark ? 'transparent' : 'rgba(0, 0, 0, 0.04)';
 
+  const compactDense = fullWidth && options.length >= 6;
   const tabHeight = size === 'sm' ? 28 : 32;
-  const fontSize = size === 'sm' ? 12 : 13;
-  const horizontalPad = size === 'sm' ? 10 : 12;
+  const fontSize = compactDense ? (size === 'sm' ? 11 : 12) : size === 'sm' ? 12 : 13;
+  const horizontalPad = compactDense ? 2 : size === 'sm' ? 10 : 12;
 
   return (
     <View

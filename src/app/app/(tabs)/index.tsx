@@ -4,12 +4,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
-  type ViewStyle,
+  type ScrollView,
 } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,7 +22,6 @@ import { Button } from '../../../components/ui/Button';
 import { CollapsibleSection } from '../../../components/ui/CollapsibleSection';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { FrostedSurface } from '../../../components/ui/FrostedSurface';
-import { RollingNumber } from '../../../components/ui/RollingNumber';
 import { SegmentedControl } from '../../../components/ui/SegmentedControl';
 import { HairlineDivider } from '../../../components/ui/Surface';
 import { usePwaInstall } from '../../../context/PwaInstallContext';
@@ -354,7 +352,6 @@ export default function DashboardScreen() {
     ? getTrakPokeReply(selectedCount, pokeCount)
     : trakState.caption;
 
-  const floatingDockBottom = Math.max(80, insets.bottom + 76);
   const scrollPaddingTop = isDesktopNav ? 84 : insets.top + 12;
 
   const todayLabel = (() => {
@@ -364,17 +361,10 @@ export default function DashboardScreen() {
   })();
   const scrollPaddingBottom = isDesktopNav
     ? 56
-    : showQuickOnboarding && !isSplitStudio
-    ? floatingDockBottom + 92
     : Math.max(108, insets.bottom + 104);
 
   const maxPageWidth =
     showQuickOnboarding && isSplitStudio ? 980 : 780;
-
-  const webFixedStyle: ViewStyle | undefined =
-    Platform.OS === 'web'
-      ? ({ position: 'fixed' } as unknown as ViewStyle)
-      : undefined;
 
   const renderServicePickerCard = () => (
     <View
@@ -403,21 +393,15 @@ export default function DashboardScreen() {
       </View>
 
       {/* Currency Switcher using gliding SegmentedControl */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.currencyScroll}
-        contentContainerStyle={styles.currencyScrollContent}
-      >
-        <SegmentedControl
-          options={currencyOptions}
-          value={homeCurrency}
-          onChange={setHomeCurrency}
-          ariaLabel="Home currency"
-          variant="elevated"
-          size="sm"
-        />
-      </ScrollView>
+      <SegmentedControl
+        options={currencyOptions}
+        value={homeCurrency}
+        onChange={setHomeCurrency}
+        ariaLabel="Home currency"
+        variant="elevated"
+        size="sm"
+        fullWidth
+      />
 
       {/* Live Section Bar */}
       <View style={styles.pickerSectionHeader}>
@@ -575,67 +559,24 @@ export default function DashboardScreen() {
         ))}
       </View>
 
-      {/* Inline Von Restorff Commit Area on iPad/Desktop; quiet alternative actions on all sizes */}
-      {isSplitStudio ? (
-        <View style={styles.splitCtaGroup}>
-          <HairlineDivider />
-          <Button
-            label={
-              selectedCount > 0
-                ? `Start tracking ${selectedCount} ${
-                    selectedCount === 1 ? 'plan' : 'plans'
-                  } · ${formatCurrency(previewTotals.monthlyTotal, homeCurrency)}/mo`
-                : 'Start with an empty list'
-            }
-            rightIcon="arrow-forward"
-            onPress={handleFinishQuickStart}
-            variant="accent"
-            size="lg"
-            fullWidth
-          />
-          <View style={styles.secondaryActionRow}>
-            <Pressable
-              onPress={handleLoadSampleData}
-              hitSlop={6}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.secondaryLinkBtn,
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <AppIcon
-                name="flask-outline"
-                size={14}
-                color={colors.textSecondary}
-              />
-              <Text
-                style={[styles.secondaryLinkText, { color: colors.textSecondary }]}
-              >
-                Try 6 sample plans
-              </Text>
-            </Pressable>
-
-            {selectedCount > 0 ? (
-              <Pressable
-                onPress={handleStartEmpty}
-                hitSlop={6}
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  styles.secondaryLinkBtn,
-                  pressed && { opacity: 0.7 },
-                ]}
-              >
-                <Text
-                  style={[styles.secondaryLinkText, { color: colors.textMuted }]}
-                >
-                  Start empty
-                </Text>
-              </Pressable>
-            ) : null}
-          </View>
-        </View>
-      ) : (
-        <View style={styles.mobileSecondaryBar}>
+      {/* Inline Von Restorff Commit Area on all widths — keeps the bottom tab bar unobstructed (no glass-on-glass) */}
+      <View style={styles.splitCtaGroup}>
+        <HairlineDivider />
+        <Button
+          label={
+            selectedCount > 0
+              ? `Start tracking ${selectedCount} ${
+                  selectedCount === 1 ? 'plan' : 'plans'
+                } · ${formatCurrency(previewTotals.monthlyTotal, homeCurrency)}/mo`
+              : 'Start with an empty list'
+          }
+          rightIcon="arrow-forward"
+          onPress={handleFinishQuickStart}
+          variant="accent"
+          size="lg"
+          fullWidth
+        />
+        <View style={styles.secondaryActionRow}>
           <Pressable
             onPress={handleLoadSampleData}
             hitSlop={6}
@@ -675,7 +616,7 @@ export default function DashboardScreen() {
             </Pressable>
           ) : null}
         </View>
-      )}
+      </View>
     </View>
   );
 
@@ -1188,81 +1129,6 @@ export default function DashboardScreen() {
         </FrostedSurface>
       ) : null}
 
-      {/* Floating Frosted Setup Commit Dock (Phones < 768px during onboarding) */}
-      {showQuickOnboarding && !isSplitStudio ? (
-        <View
-          pointerEvents="box-none"
-          style={[
-            styles.commitDockOuter,
-            webFixedStyle,
-            {
-              bottom: floatingDockBottom,
-              left: isCompact ? 10 : 14,
-              right: isCompact ? 10 : 14,
-            },
-          ]}
-        >
-          <FrostedSurface
-            variant="dock"
-            borderEdges="all"
-            blurTarget={androidBlurTarget}
-            style={styles.commitDock}
-            contentStyle={[
-              styles.commitDockInner,
-              isCompact && styles.commitDockInnerCompact,
-            ]}
-          >
-            <View style={styles.commitDockSummary}>
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.commitDockMeta,
-                  TABULAR_NUMS,
-                  { color: colors.textSecondary },
-                ]}
-              >
-                {selectedCount > 0
-                  ? `${selectedCount} ${
-                      selectedCount === 1 ? 'plan' : 'plans'
-                    } selected`
-                  : 'No plans picked'}
-              </Text>
-              <RollingNumber
-                value={previewTotals.monthlyTotal}
-                formatted={formatCurrency(
-                  previewTotals.monthlyTotal,
-                  homeCurrency
-                )}
-                suffix="/mo"
-                style={[
-                  styles.commitDockTotal,
-                  isCompact && styles.commitDockTotalCompact,
-                  { color: colors.text, fontFamily: FONT_SANS },
-                ]}
-                suffixStyle={[
-                  styles.commitDockUnit,
-                  { color: colors.textMuted },
-                ]}
-              />
-            </View>
-
-            <Button
-              label={
-                selectedCount > 0
-                  ? isCompact
-                    ? `Track (${selectedCount})`
-                    : 'Start tracking'
-                  : 'Start empty'
-              }
-              rightIcon="arrow-forward"
-              size="md"
-              variant="accent"
-              onPress={handleFinishQuickStart}
-            />
-          </FrostedSurface>
-        </View>
-      ) : null}
-
       <PlansSheet
         visible={proModalVisible}
         reason={LIMIT_REACHED_MESSAGE}
@@ -1409,12 +1275,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
   },
-  currencyScroll: {
-    flexGrow: 0,
-  },
-  currencyScrollContent: {
-    paddingRight: 4,
-  },
   pickerSectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1521,70 +1381,16 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 2,
   },
-  mobileSecondaryBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 12,
-    paddingTop: 4,
-  },
   secondaryLinkBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 4,
   },
   secondaryLinkText: {
     fontSize: 13,
     fontWeight: '600',
-  },
-  commitDockOuter: {
-    position: 'absolute',
-    zIndex: Z_INDEX.sticky,
-    alignItems: 'center',
-  },
-  commitDock: {
-    width: '100%',
-    maxWidth: 480,
-    borderRadius: 20,
-  },
-  commitDockInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingVertical: 10,
-    paddingLeft: 14,
-    paddingRight: 10,
-  },
-  commitDockInnerCompact: {
-    gap: 8,
-    paddingVertical: 9,
-    paddingLeft: 12,
-    paddingRight: 9,
-  },
-  commitDockSummary: {
-    flex: 1,
-    minWidth: 0,
-    gap: 1,
-  },
-  commitDockMeta: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  commitDockTotal: {
-    fontSize: 17,
-    fontWeight: '700',
-    letterSpacing: -0.4,
-  },
-  commitDockTotalCompact: {
-    fontSize: 15,
-  },
-  commitDockUnit: {
-    fontSize: 12,
-    fontWeight: '500',
   },
   sectionBlock: {
     gap: 10,
