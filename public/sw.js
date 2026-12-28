@@ -1,7 +1,8 @@
-const CACHE_NAME = 'subtrak-v1';
+const CACHE_NAME = 'subtrak-v2';
 const APP_SHELL = [
   '/',
   '/app',
+  '/privacy',
   '/manifest.json',
   '/icon-192.png',
   '/icon-512.png',
