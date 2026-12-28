@@ -36,16 +36,16 @@ html, body, #root {
   }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  [data-frosted][data-frosted-theme="light"] {
+  [data-frosted][data-theme="light"] {
     background-color: #FFFFFF !important;
   }
-  [data-frosted="bar"][data-frosted-theme="light"] {
+  [data-frosted="bar"][data-theme="light"] {
     background-color: #F2F2F7 !important;
   }
-  [data-frosted][data-frosted-theme="dark"] {
+  [data-frosted][data-theme="dark"] {
     background-color: #1C1C1E !important;
   }
-  [data-frosted="bar"][data-frosted-theme="dark"] {
+  [data-frosted="bar"][data-theme="dark"] {
     background-color: #000000 !important;
   }
 }
@@ -54,24 +54,24 @@ html, body, #root {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
-  [data-frosted][data-frosted-theme="light"] {
+  [data-frosted][data-theme="light"] {
     background-color: #FFFFFF !important;
   }
-  [data-frosted="bar"][data-frosted-theme="light"] {
+  [data-frosted="bar"][data-theme="light"] {
     background-color: #F2F2F7 !important;
   }
-  [data-frosted][data-frosted-theme="dark"] {
+  [data-frosted][data-theme="dark"] {
     background-color: #1C1C1E !important;
   }
-  [data-frosted="bar"][data-frosted-theme="dark"] {
+  [data-frosted="bar"][data-theme="dark"] {
     background-color: #000000 !important;
   }
 }
 @media (prefers-contrast: more) {
-  [data-frosted][data-frosted-theme="light"] {
+  [data-frosted][data-theme="light"] {
     border-color: rgba(0, 0, 0, 0.35) !important;
   }
-  [data-frosted][data-frosted-theme="dark"] {
+  [data-frosted][data-theme="dark"] {
     border-color: rgba(255, 255, 255, 0.40) !important;
   }
 }
@@ -161,11 +161,11 @@ export default function Root({ children }: PropsWithChildren) {
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="icon" type="image/png" href="/favicon.png" />
         <ScrollViewStyleReset />
+        {headNodes}
         <style
           id="subtrak-ui-baseline"
           dangerouslySetInnerHTML={{ __html: BASELINE_CSS }}
         />
-        {headNodes}
       </head>
       <body {...bodyAttributes}>
         {children}

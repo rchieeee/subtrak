@@ -1,5 +1,5 @@
 import { BlurView, type BlurViewProps } from 'expo-blur';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Platform,
   StyleSheet,
@@ -9,6 +9,32 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useTheme } from '../../theme/theme';
+
+function useWebGlassAccessibility(): { reduceTransparency: boolean; moreContrast: boolean } {
+  const [state, setState] = useState({ reduceTransparency: false, moreContrast: false });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const rt = window.matchMedia('(prefers-reduced-transparency: reduce)');
+    const hc = window.matchMedia('(prefers-contrast: more)');
+    const sync = () =>
+      setState({
+        reduceTransparency: rt.matches,
+        moreContrast: hc.matches,
+      });
+    sync();
+    rt.addEventListener?.('change', sync);
+    hc.addEventListener?.('change', sync);
+    return () => {
+      rt.removeEventListener?.('change', sync);
+      hc.removeEventListener?.('change', sync);
+    };
+  }, []);
+
+  return state;
+}
 
 export type FrostedVariant = 'bar' | 'pill' | 'dock' | 'card';
 export type FrostedBorderEdges = 'all' | 'bottom' | 'top' | 'none';
@@ -66,13 +92,23 @@ export function FrostedSurface({
   pointerEvents,
 }: FrostedSurfaceProps) {
   const { isDark } = useTheme();
+  const { reduceTransparency, moreContrast } = useWebGlassAccessibility();
+  const useSolidWeb = Platform.OS === 'web' && (reduceTransparency || moreContrast);
 
   const resolvedEdges: FrostedBorderEdges =
     borderEdges ?? (variant === 'bar' ? 'bottom' : 'all');
   const isFloating = variant === 'pill' || variant === 'dock';
   const effectiveIntensity = intensity ?? (isDark ? 66 : 58);
 
-  const webBg = isDark
+  const webBg = useSolidWeb
+    ? isDark
+      ? variant === 'bar'
+        ? '#000000'
+        : '#1C1C1E'
+      : variant === 'bar'
+      ? '#F2F2F7'
+      : '#FFFFFF'
+    : isDark
     ? variant === 'bar'
       ? 'rgba(0, 0, 0, 0.72)'
       : variant === 'dock'
@@ -84,7 +120,11 @@ export function FrostedSurface({
     ? 'rgba(255, 255, 255, 0.88)'
     : 'rgba(255, 255, 255, 0.78)';
 
-  const borderColor = isDark
+  const borderColor = moreContrast
+    ? isDark
+      ? 'rgba(255, 255, 255, 0.40)'
+      : 'rgba(0, 0, 0, 0.35)'
+    : isDark
     ? 'rgba(255, 255, 255, 0.10)'
     : 'rgba(0, 0, 0, 0.08)';
 
@@ -96,8 +136,9 @@ export function FrostedSurface({
         ? 'blur(24px) saturate(180%)'
         : 'blur(20px) saturate(180%)';
     const webBlurAndShadow = {
-      backdropFilter: blurValue,
-      WebkitBackdropFilter: blurValue,
+      ...(useSolidWeb
+        ? { backdropFilter: 'none', WebkitBackdropFilter: 'none' }
+        : { backdropFilter: blurValue, WebkitBackdropFilter: blurValue }),
       ...(isFloating
         ? {
             boxShadow: isDark
@@ -108,7 +149,7 @@ export function FrostedSurface({
     } as unknown as ViewStyle;
 
     const webDataProps = {
-      dataSet: { frosted: variant, frostedTheme: isDark ? 'dark' : 'light' },
+      dataSet: { frosted: variant, theme: isDark ? 'dark' : 'light' },
     } as unknown as ViewProps;
 
     return (

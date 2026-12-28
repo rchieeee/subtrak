@@ -152,6 +152,11 @@ export default function AddEditSubscriptionScreen() {
   const nameInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const amountInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const syncedExistingIdRef = useRef<string | null>(existing?.id ?? null);
+  const savingRef = useRef(false);
+
+  useEffect(() => {
+    savingRef.current = false;
+  }, [existing?.id, step]);
 
   // When deep-linking / reloading `/app/add?id=...`, Zustand rehydrates async
   // after mount; populate form fields once the matching subscription arrives.
@@ -246,6 +251,8 @@ export default function AddEditSubscriptionScreen() {
       return;
     }
 
+    if (savingRef.current) return;
+    savingRef.current = true;
     setFieldErrors({});
 
     if (existing) {
@@ -410,7 +417,7 @@ export default function AddEditSubscriptionScreen() {
             <TextInput
               value={templateSearch}
               onChangeText={setTemplateSearch}
-              placeholder="Search 60+ services (Netflix, ChatGPT, iCloud...)"
+              placeholder={`Search ${SERVICE_TEMPLATES.length} services`}
               placeholderTextColor={colors.textMuted}
               accessibilityLabel="Search service templates"
               style={[styles.searchInput, { color: colors.text }]}
