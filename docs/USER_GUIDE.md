@@ -1,0 +1,44 @@
+# Subtrak User & Owner Guide
+
+## For Users (Free, Plus, and Pro)
+
+### 1. Getting Started (Private by Default)
+- Open Subtrak in your browser (or install it to your Home Screen via **Install the app** / Safari Share → **Add to Home Screen**).
+- Pick your home currency and tap the services you already pay for, then tap **Start tracking** (or tap **Start empty** / **Try 6 sample plans**).
+- No account and no bank login are required. Your list stays on your device.
+
+### 2. Daily Tracking
+- **Overview:** Shows your monthly or yearly total on the 30-day dial, what charges next, and spending by category. Tap **Trak** (the black cat) to cycle helpful tips or hold to pet him.
+- **Subscriptions:** Search by name, switch between **Active**, **Trials**, and **Cancelled**, sort by **Soonest**, **Price**, or **Name**, and filter by category.
+- **Add / Edit (`+`):** Pick from 62 popular services (pre-filled with typical prices and cancel steps) or choose **Create custom subscription**. Toggle **Free trial** to track trial end dates before they bill.
+- **Subscription Detail:**
+  - Tap **Download .ics** (Web) or **Add to Calendar** (iPhone/iPad/Android) to save a reminder directly to your calendar app.
+  - Tap **Log use (+1)** in **Worth-it check-in** to see your cost per use over the last 30 days.
+  - Follow **Cancel assist** to open the provider's cancellation page, then tap **Mark as cancelled** to record what you kept each year (with Undo).
+- **Calendar:** See which days bills hit with official service icons (trials ending are ringed in orange). Tap a day to filter, or tap the bell icon on any charge to save a `.ics` reminder.
+
+### 3. Backups & Moving to Another Device
+- **Save a backup:** Go to **Settings → Your data → Download backup** (or **Export backup** on phones/tablets) to save a `.json` file.
+- **Restore a backup:** Go to **Settings → Your data → Import backup**, choose your `.json` file (or paste its JSON text), review the preview count and currency, and tap **Restore**. Every restore supports one-tap **Undo**.
+- **Privacy:** Open **Settings → About Subtrak → Privacy** (or `/privacy`) anytime to see exactly what is stored.
+
+### 4. Plans (Free, Plus, Pro)
+- **Free:** Up to 3 active subscriptions, calendar, trial warnings, cancel steps, and `.json` backup/restore.
+- **Plus:** Unlimited active subscriptions and `.csv` spreadsheet export.
+- **Pro:** Everything in Plus, plus **Away mode** (see every renewal while you travel) and a 1-year `.ics` calendar export with two reminders per charge.
+- Activate Plus/Pro by pasting a signed license key in **Settings → Enter license key** (or via your optional signed-in account once public sign-in is enabled).
+
+---
+
+## For the Owner / Admin (`npm run admin`)
+
+1. Start the local admin server on your own computer:
+   ```bash
+   npm run admin
+   ```
+   It listens only on `127.0.0.1:4000` with a per-run session token and never transmits your Ed25519 signing secret (`Documents/subtrak-license/license-secret.json`).
+2. **Checking payments & issuing keys:**
+   - For manual GCash receipts: paste the buyer's receipt message to generate or renew a 1-month Ed25519 license key, or use `npm run license -- make plus "name, ref"`.
+   - For Supabase accounts: open **Accounts** in the admin page, sign in with your owner email + 6-digit code, sync prices to Supabase, and approve/reject pending GCash references.
+3. **Revoking a leaked/refunded key:** Revoke its serial in the admin page (writes into `revokedSerials` in `src/config/payments.ts`) and redeploy.
+4. **Updating prices or Trak's voice:** Edit prices, launch offer dates, or Trak's voice (`soft`, `squeaky`, `low`) in the admin page, run tests, and redeploy.

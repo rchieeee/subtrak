@@ -17,6 +17,10 @@ npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — re
 npx expo start              # start the dev server
 npx expo lint               # lint
 npx tsc --noEmit            # typecheck
+npm test                    # Jest unit tests
+npm run test:scripts        # admin server, sounds, email & PGlite SQL tests
+npm run build:web           # static production export to dist/
+npm run test:e2e            # headless Chrome CDP end-to-end suite against dist/
 npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ```
@@ -82,7 +86,7 @@ You are working on **Subtrak**, a privacy-first subscription tracker (Expo SDK 5
 
 - Add packages with `npx expo install`, after checking the versioned docs (see above).
 - Do not install agent skills, plugins or packages from unvetted GitHub repos. A skill becomes standing instructions with this project's permissions. Read it fully, check its source, and add it only when the user names it. Project skills live in `.agents/skills/`.
-- Installed skills and where they came from: `better-animations`, `better-interactions`, `better-interface`; and `apple-design` (github.com/emilkowalski/skills, commit 82d613b, MIT, plain text, added Dec 18 2026 at the owner's request). Use `apple-design` for motion, gestures, sheets, materials and type. Where a skill and this file disagree (for example on gradients or web fonts), this file wins.
+- Installed skills and where they came from: `better-animations`, `better-interactions`, `better-interface`; `apple-design` (github.com/emilkowalski/skills, commit 82d613b, MIT, plain text, added Dec 18 2026 at the owner's request); and `ship-ready` (added Dec 29 2026 from local file at the owner's request; only for full `/ship-ready` production passes). Use `apple-design` for motion, gestures, sheets, materials and type. Where a skill and this file disagree (for example on gradients or web fonts), this file wins.
 
 ### Definition of done
 
