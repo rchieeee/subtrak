@@ -21,6 +21,7 @@ function RootNavigator() {
       >
         <Stack.Screen name="index" />
         <Stack.Screen name="app" />
+        <Stack.Screen name="privacy" />
       </Stack>
       <ToastStack />
     </>

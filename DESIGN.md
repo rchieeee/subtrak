@@ -131,8 +131,8 @@ Tokens live in `src/theme/theme.tsx`. Read colors only through `useTheme().color
   is a filled tint circle. A charge day shows the service's icon under the
   number, ringed in `warning` on a trial's last day. No legend, no weekly chart.
   Below the card one list shows the whole month, or only the tapped day with
-  "Show all of December". Calendar reminders (.ics) exist on web only, so the
-  bell is hidden elsewhere.
+  "Show all of December". Calendar reminders (.ics) download on web and open the
+  native share sheet on phones and tablets via `lib/fileTransfer.ts`.
 - **Text fields**: at least 44pt tall with 16px text. Smaller text makes iOS Safari
   zoom the whole page when the field is focused.
 - **Dates**: never ask people to type a date. Use `components/ui/DateField`: the
@@ -305,10 +305,13 @@ plain words: "ChatGPT Plus trial ends in 2 days, then bills $20.00."
   end date.
 - Navigation: use `goBackOr()` from `lib/navigation.ts`, never bare
   `router.back()`, so deep-linked screens can still go back.
-- Features that only exist on one platform (such as `.ics` download on web) must
-  say so on the others or be hidden there, never fake success. Backups download a
-  .json file on web and open the share sheet on phones; the toast only confirms a
-  share that happened.
+- Features that differ by platform must say so honestly and never fake success.
+  Exported `.json` backups, `.csv` spreadsheets, and `.ics` calendar reminders
+  download directly on web and open the OS share sheet with real files on iOS,
+  iPadOS, and Android (`lib/fileTransfer.ts`). Backups can be restored via
+  `ImportBackupSheet` (`lib/backup.ts`) with preview and Undo. The `/privacy`
+  page explains what stays on device and what optional accounts store, linked
+  from Landing, Settings, and Account.
 - Calendar data comes from `getMonthCharges()` in `lib/calendarInsights.ts`.
 - Plans: Free (3 active subscriptions, no account), Plus and Pro, paid a month at
   a time by GCash QR. Prices and the launch offer live in `config/payments.ts`

@@ -57,6 +57,19 @@ describe('buildRenewalIcs', () => {
     const ics = buildRenewalIcs(makeSub(), '2026-12-15', '$20.00');
     expect(ics).toContain('https://chatgpt.com/#settings/Subscription');
   });
+
+  it('treats a converted/expired trial renewal after trialEndsAt as a normal renewal', () => {
+    const converted = makeSub({
+      isTrial: true,
+      trialEndsAt: '2026-12-15',
+      nextBillingDate: '2026-12-15',
+    });
+    const ics = buildRenewalIcs(converted, '2027-01-15', '$20.00');
+    expect(ics).toContain('Upcoming renewal');
+    expect(ics).toContain('renews soon');
+    expect(ics).not.toContain('Cancel or review trial');
+    expect(ics).not.toContain('trial ends soon');
+  });
 });
 
 describe('buildYearIcs', () => {

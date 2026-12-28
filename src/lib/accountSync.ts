@@ -75,11 +75,18 @@ async function push(backend: Backend, token: string, baseVersion: number | null)
   useAccountStore.getState().markSynced(saved.version, hash);
 }
 
+let pulling = false;
+
 async function pull(backend: Backend, token: string) {
   const list = await backend.getList(token);
   if (!list) return push(backend, token, null);
-  useSubscriptionStore.getState().replaceSyncedData(list.data);
-  useAccountStore.getState().markSynced(list.version, hashSyncedData(getSyncedData()));
+  pulling = true;
+  try {
+    useSubscriptionStore.getState().replaceSyncedData(list.data);
+    useAccountStore.getState().markSynced(list.version, hashSyncedData(getSyncedData()));
+  } finally {
+    pulling = false;
+  }
 }
 
 async function syncOnce() {
@@ -238,6 +245,7 @@ export function useAccountSync(): void {
     void syncAccount();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = useSubscriptionStore.subscribe((state, prev) => {
+      if (pulling) return;
       if (
         state.subscriptions !== prev.subscriptions ||
         state.homeCurrency !== prev.homeCurrency ||

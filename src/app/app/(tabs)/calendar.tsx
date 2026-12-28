@@ -20,9 +20,17 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import { HairlineDivider } from '../../../components/ui/Surface';
 import { SymbolSwap } from '../../../components/ui/SymbolSwap';
 import { useToast } from '../../../context/ToastContext';
-import { downloadRenewalReminder } from '../../../lib/calendarAlert';
+import {
+  buildRenewalIcs,
+  getRenewalReminderFilename,
+} from '../../../lib/calendarAlert';
 import { getMonthCharges, type CalendarBillEvent } from '../../../lib/calendarInsights';
-import { hasPro } from '../../../lib/entitlements';
+import {
+  canAddActiveSubscription,
+  hasPro,
+  LIMIT_REACHED_MESSAGE,
+} from '../../../lib/entitlements';
+import { saveOrShareTextFile } from '../../../lib/fileTransfer';
 import {
   formatCurrency,
   formatCycleLabel,
@@ -52,9 +60,6 @@ const MONTH_NAMES = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-// Reminders are .ics files, which only the web build can hand to a calendar.
-const CAN_SAVE_REMINDER = Platform.OS === 'web';
-
 export default function CalendarScreen() {
   const { colors, isDark } = useTheme();
   const { width } = useWindowDimensions();
@@ -69,13 +74,39 @@ export default function CalendarScreen() {
   const homeCurrency = useSubscriptionStore((s) => s.homeCurrency);
   const entitlement = useSubscriptionStore((s) => s.entitlement);
   const [plansVisible, setPlansVisible] = useState(false);
+  const [plansMeta, setPlansMeta] = useState<{
+    initialPlan?: 'plus' | 'pro';
+    reason: string;
+  }>({
+    initialPlan: 'pro',
+    reason: 'Away mode comes with Pro. Pick your travel dates and see everything that renews while you’re gone.',
+  });
 
   const todayStr = getTodayLocalDateString();
 
   // Away mode is Pro: on Free the button explains the plan instead.
   const openAway = () => {
     if (hasPro(entitlement, todayStr)) router.push('/app/away');
-    else setPlansVisible(true);
+    else {
+      setPlansMeta({
+        initialPlan: 'pro',
+        reason: 'Away mode comes with Pro. Pick your travel dates and see everything that renews while you’re gone.',
+      });
+      setPlansVisible(true);
+    }
+  };
+
+  const handleOpenAdd = () => {
+    const activeCount = subscriptions.filter((s) => s.status === 'active').length;
+    if (!canAddActiveSubscription(activeCount, entitlement)) {
+      setPlansMeta({
+        initialPlan: 'plus',
+        reason: LIMIT_REACHED_MESSAGE,
+      });
+      setPlansVisible(true);
+      return;
+    }
+    router.push('/app/add');
   };
   const now = new Date();
   const [viewYear, setViewYear] = useState(now.getFullYear());
@@ -154,9 +185,17 @@ export default function CalendarScreen() {
     animateMonth(dir);
   };
 
-  const saveReminder = (ev: CalendarBillEvent) => {
+  const saveReminder = async (ev: CalendarBillEvent) => {
     const amount = formatCurrency(ev.homeAmount, homeCurrency);
-    const res = downloadRenewalReminder(ev.subscription, ev.date, amount);
+    const icsContent = buildRenewalIcs(ev.subscription, ev.date, amount);
+    const filename = getRenewalReminderFilename(ev.subscription);
+    const res = await saveOrShareTextFile({
+      content: icsContent,
+      filename,
+      mimeType: 'text/calendar',
+      uti: 'com.apple.ical.ics',
+      dialogTitle: `Add ${ev.subscription.name} reminder to Calendar`,
+    });
     if (!res.ok) {
       showToast({ message: 'Couldn’t create the reminder file', tone: 'warning' });
       return;
@@ -167,8 +206,14 @@ export default function CalendarScreen() {
     savedTimer.current = setTimeout(() => setSavedKey(null), 2200);
     const lead = Math.max(1, Math.min(30, Math.round(ev.subscription.reminderDaysBefore || 3)));
     showToast({
-      message: `Downloaded a reminder for ${ev.subscription.name}`,
-      detail: `Open it to add an alert ${lead} ${lead === 1 ? 'day' : 'days'} before ${formatFriendlyDate(ev.date)} to your calendar.`,
+      message:
+        res.method === 'download'
+          ? `Downloaded a reminder for ${ev.subscription.name}`
+          : `Reminder ready for ${ev.subscription.name}`,
+      detail:
+        res.method === 'download'
+          ? `Open it to add an alert ${lead} ${lead === 1 ? 'day' : 'days'} before ${formatFriendlyDate(ev.date)} to your calendar.`
+          : `Pick Calendar to add an alert ${lead} ${lead === 1 ? 'day' : 'days'} before ${formatFriendlyDate(ev.date)}.`,
       tone: 'success',
     });
   };
@@ -344,7 +389,7 @@ export default function CalendarScreen() {
               title={`Nothing charges in ${monthName}`}
               description="Charges from your active subscriptions show up here."
               actionLabel="Add subscription"
-              onAction={() => router.push('/app/add')}
+              onAction={handleOpenAdd}
             />
           )
         ) : (
@@ -352,12 +397,13 @@ export default function CalendarScreen() {
             const key = `${ev.subscription.id}-${ev.date}`;
             const saved = savedKey === key;
             const date = formatFriendlyDate(ev.date, { weekday: true });
+            const shortDate = formatFriendlyDate(ev.date, { weekday: false });
             const subtitle = selectedDate
               ? ev.isTrialEnd
                 ? 'Free trial ends'
                 : formatCycleLabel(ev.subscription.cycleUnit, ev.subscription.cycleCount)
               : ev.isTrialEnd
-              ? `Trial ends ${date}`
+              ? `Trial ends ${shortDate}`
               : date;
             return (
               <React.Fragment key={key}>
@@ -401,20 +447,18 @@ export default function CalendarScreen() {
                       {formatCurrency(ev.homeAmount, homeCurrency)}
                     </Text>
                   </Pressable>
-                  {CAN_SAVE_REMINDER ? (
-                    <Pressable
-                      onPress={() => saveReminder(ev)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Add a reminder for ${ev.subscription.name} on ${date} to your calendar`}
-                      style={({ pressed }) => [styles.bellBtn, { opacity: pressed ? 0.5 : 1 }]}
-                    >
-                      <SymbolSwap
-                        name={saved ? 'checkmark' : 'notifications-outline'}
-                        size={20}
-                        color={colors.accent}
-                      />
-                    </Pressable>
-                  ) : null}
+                  <Pressable
+                    onPress={() => void saveReminder(ev)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Add a reminder for ${ev.subscription.name} on ${date} to your calendar`}
+                    style={({ pressed }) => [styles.bellBtn, { opacity: pressed ? 0.5 : 1 }]}
+                  >
+                    <SymbolSwap
+                      name={saved ? 'checkmark' : 'notifications-outline'}
+                      size={20}
+                      color={colors.accent}
+                    />
+                  </Pressable>
                 </View>
               </React.Fragment>
             );
@@ -432,7 +476,7 @@ export default function CalendarScreen() {
             Show all of {monthName}
           </Text>
         </Pressable>
-      ) : CAN_SAVE_REMINDER && listEvents.length > 0 ? (
+      ) : listEvents.length > 0 ? (
         <Text style={[styles.footnote, { color: colors.textSecondary }]}>
           Tap the bell to add a reminder to your own calendar app.
         </Text>
@@ -488,8 +532,8 @@ export default function CalendarScreen() {
 
       <PlansSheet
         visible={plansVisible}
-        initialPlan="pro"
-        reason="Away mode comes with Pro. Pick your travel dates and see everything that renews while you’re gone."
+        initialPlan={plansMeta.initialPlan}
+        reason={plansMeta.reason}
         onClose={() => setPlansVisible(false)}
       />
     </SafeAreaView>

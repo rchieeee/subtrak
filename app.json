@@ -15,7 +15,11 @@
         "backgroundColor": "#0B0F17",
         "foregroundImage": "./assets/icon.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ],
+      "package": "com.rchieaa.subtrak"
     },
     "web": {
       "bundler": "metro",
@@ -34,10 +38,21 @@
           "enableBackgroundRecording": false
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": false
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "95b6097a-4d06-4592-90b3-4fc23d33279a"
+      }
     }
   }
 }

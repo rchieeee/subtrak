@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -31,10 +31,12 @@ import {
   addDaysToDateString,
   convertCurrency,
   formatCurrency,
+  formatCycleLabel,
   getTodayLocalDateString,
   isValidDateString,
   normalizeToMonthly,
   normalizeToYearly,
+  parseAmountInput,
 } from '../../lib/money';
 import { useSubscriptionStore } from '../../store/useSubscriptionStore';
 import {
@@ -149,6 +151,40 @@ export default function AddEditSubscriptionScreen() {
 
   const nameInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const amountInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const syncedExistingIdRef = useRef<string | null>(existing?.id ?? null);
+
+  // When deep-linking / reloading `/app/add?id=...`, Zustand rehydrates async
+  // after mount; populate form fields once the matching subscription arrives.
+  useEffect(() => {
+    if (!existing || syncedExistingIdRef.current === existing.id) return;
+    syncedExistingIdRef.current = existing.id;
+    setTemplateId(existing.templateId);
+    setName(existing.name);
+    setAmountStr(String(existing.amount));
+    setCurrency(existing.currency);
+    setCycleUnit(existing.cycleUnit);
+    setCycleCountStr(String(existing.cycleCount));
+    setNextBillingDate(existing.nextBillingDate);
+    setCategoryId(existing.categoryId);
+    setPaymentMethod(existing.paymentMethod);
+    setReminderDaysBefore(existing.reminderDaysBefore);
+    setIsTrial(existing.isTrial);
+    setTrialEndsAt(existing.trialEndsAt ?? addDaysToDateString(today, 7));
+    setColor(existing.color);
+    setIconText(existing.iconText);
+    setCancelUrl(existing.cancelUrl);
+    setCancelSteps(existing.cancelSteps);
+    setNotes(existing.notes ?? '');
+    setFieldErrors({});
+    setStep('form');
+    setShowMoreDetails(
+      Boolean(
+        existing.notes ||
+          existing.cycleCount > 1 ||
+          existing.reminderDaysBefore !== 3
+      )
+    );
+  }, [existing, today]);
 
   const filteredTemplates = useMemo(() => {
     const q = templateSearch.trim().toLowerCase();
@@ -182,7 +218,7 @@ export default function AddEditSubscriptionScreen() {
 
   const handleSave = () => {
     const cleanName = name.trim();
-    const parsedAmount = Number.parseFloat(amountStr);
+    const parsedAmount = parseAmountInput(amountStr);
     const parsedCount = Math.max(1, Number.parseInt(cycleCountStr, 10) || 1);
 
     const nextErrors: FieldErrors = {};
@@ -235,7 +271,7 @@ export default function AddEditSubscriptionScreen() {
       goBackOr();
       showToast({
         message: `Updated ${cleanName}`,
-        detail: `${formatCurrency(parsedAmount, currency)}/${cycleUnit}`,
+        detail: `${formatCurrency(parsedAmount, currency)} · ${formatCycleLabel(cycleUnit, parsedCount)}`,
         tone: 'success',
       });
       return;
@@ -271,13 +307,13 @@ export default function AddEditSubscriptionScreen() {
     goBackOr();
     showToast({
       message: `Added ${cleanName}`,
-      detail: `${formatCurrency(parsedAmount, currency)}/${cycleUnit}`,
+      detail: `${formatCurrency(parsedAmount, currency)} · ${formatCycleLabel(cycleUnit, parsedCount)}`,
       tone: 'success',
     });
   };
 
   const liveCostPreview = useMemo(() => {
-    const raw = Number.parseFloat(amountStr);
+    const raw = parseAmountInput(amountStr);
     const parsedAmount = Number.isFinite(raw) && raw > 0 ? raw : 0;
     const count = Math.max(1, Number.parseInt(cycleCountStr, 10) || 1);
     const inHome = convertCurrency(parsedAmount, currency, homeCurrency);
@@ -360,7 +396,7 @@ export default function AddEditSubscriptionScreen() {
                 { color: colors.textMuted, fontFamily: FONT_NUMERIC },
               ]}
             >
-              STEP 1 OF 2 · PICK A SERVICE
+              Pick a service
             </Text>
           </View>
           <View
@@ -591,7 +627,7 @@ export default function AddEditSubscriptionScreen() {
                   { color: colors.textMuted, fontFamily: FONT_NUMERIC },
                 ]}
               >
-                STEP 2 OF 2 · CONFIRM DETAILS
+                Confirm details
               </Text>
             </View>
           ) : null}
@@ -701,7 +737,7 @@ export default function AddEditSubscriptionScreen() {
                   value={amountStr}
                   onChangeText={(val) => {
                     setAmountStr(val);
-                    const parsed = Number.parseFloat(val);
+                    const parsed = parseAmountInput(val);
                     if (
                       fieldErrors.amount &&
                       Number.isFinite(parsed) &&

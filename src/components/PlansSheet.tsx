@@ -124,8 +124,9 @@ export function PlansSheet({
   const planName = PLAN_NAMES[selected];
   const amountDue = price ? getAmountDue(price) : 0;
   // The order code names the plan and amount, so the owner can match the receipt.
-  const [orderTail] = useState(() => makeOrderTail());
+  const [orderTail, setOrderTail] = useState(() => makeOrderTail());
   const orderCode = formatOrderCode(selected, amountDue, orderTail);
+  const cleanReference = reference.replace(/[\s-]/g, '');
   const keySerial = entitlement.license?.serial;
   const receiptMessage = [
     `Hi! I paid ${formatPeso(amountDue)} for ${price?.firstMonth != null ? `my first month of Subtrak ${planName}` : `a month of Subtrak ${planName}`}.`,
@@ -151,6 +152,7 @@ export function PlansSheet({
       setReference('');
       setSendError(null);
       setSentId(null);
+      setOrderTail(makeOrderTail());
     }
   }
 
@@ -296,7 +298,7 @@ export function PlansSheet({
             </View>
             <Text style={[styles.stepBody, { color: colors.textSecondary }]}>
               Scan with GCash, Maya or your bank app. On this phone? Take a screenshot, then
-              upload it in your app’s QR scanner. The payee shows as {PAYMENT_CONFIG.payeeName}
+              upload it in your app’s QR scanner. The payee shows as {PAYMENT_CONFIG.payeeName}.
             </Text>
           </Step>
 
@@ -314,12 +316,12 @@ export function PlansSheet({
                 }}
                 placeholder="Reference number"
                 placeholderTextColor={colors.textMuted}
-                keyboardType={Platform.OS === 'web' ? 'default' : 'number-pad'}
+                keyboardType="default"
                 autoCapitalize="characters"
                 autoCorrect={false}
                 autoComplete="off"
                 returnKeyType="send"
-                onSubmitEditing={() => reference.trim().length >= 6 && void submitReference()}
+                onSubmitEditing={() => cleanReference.length >= 6 && void submitReference()}
                 accessibilityLabel="GCash reference number"
                 style={[styles.input, { backgroundColor: insetFill, color: colors.text }]}
               />
@@ -337,7 +339,7 @@ export function PlansSheet({
                 variant="primary"
                 size="lg"
                 fullWidth
-                disabled={sending || reference.trim().length < 6}
+                disabled={sending || cleanReference.length < 6}
                 onPress={() => void submitReference()}
               />
             </Step>

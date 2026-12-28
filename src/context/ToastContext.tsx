@@ -45,10 +45,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const seqRef = useRef(0);
   const usedUndoIdsRef = useRef<Set<string>>(new Set());
+  const undoCallbacksRef = useRef<Map<string, () => void>>(new Map());
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
     usedUndoIdsRef.current.delete(id);
+    undoCallbacksRef.current.delete(id);
   }, []);
 
   const showToast = useCallback((input: ToastInput) => {
@@ -62,7 +64,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       durationMs: input.durationMs ?? defaultDuration,
       createdAt: Date.now(),
     };
-    setToasts((prev) => [nextToast, ...prev].slice(0, MAX_TOASTS));
+    if (input.onUndo) {
+      undoCallbacksRef.current.set(id, input.onUndo);
+    }
+    setToasts((prev) => {
+      const combined = [nextToast, ...prev];
+      const kept = combined.slice(0, MAX_TOASTS);
+      for (const dropped of combined.slice(MAX_TOASTS)) {
+        usedUndoIdsRef.current.delete(dropped.id);
+        undoCallbacksRef.current.delete(dropped.id);
+      }
+      return kept;
+    });
     return id;
   }, []);
 
@@ -71,12 +84,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       if (usedUndoIdsRef.current.has(id)) return;
       usedUndoIdsRef.current.add(id);
 
-      let callback: (() => void) | undefined;
-      setToasts((prev) => {
-        const match = prev.find((t) => t.id === id);
-        callback = match?.onUndo;
-        return prev.filter((t) => t.id !== id);
-      });
+      const callback = undoCallbacksRef.current.get(id);
+      undoCallbacksRef.current.delete(id);
+      setToasts((prev) => prev.filter((t) => t.id !== id));
 
       if (callback) {
         callback();

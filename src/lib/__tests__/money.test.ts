@@ -2,6 +2,7 @@
 import {
   canAddActiveSubscription,
   FREE_ACTIVE_LIMIT,
+  getRemainingFreeSlots,
   hasPlus,
 } from '../entitlements';
 import {
@@ -19,7 +20,9 @@ import {
   isTrialActive,
   normalizeToMonthly,
   normalizeToYearly,
+  parseAmountInput,
   parseLocalDate,
+  roundCurrencyAmount,
 } from '../money';
 import type { Subscription } from '../../types/subscription';
 
@@ -121,6 +124,30 @@ describe('currency conversion and formatting', () => {
     expect(formatCurrency(15.49, 'USD')).toBe('$15.49');
     expect(formatCurrency(1500, 'JPY')).toBe('¥1,500');
   });
+
+  test('rounds amounts cleanly per currency decimals', () => {
+    expect(roundCurrencyAmount(901.5184, 'PHP')).toBe(901.52);
+    expect(roundCurrencyAmount(15.494, 'USD')).toBe(15.49);
+    expect(roundCurrencyAmount(2354.6, 'JPY')).toBe(2355);
+    expect(roundCurrencyAmount(20123.4, 'KRW')).toBe(20123);
+  });
+
+  test('parseAmountInput handles thousands commas and rejects malformed input', () => {
+    expect(parseAmountInput('15')).toBe(15);
+    expect(parseAmountInput('15.49')).toBe(15.49);
+    expect(parseAmountInput('.50')).toBe(0.5);
+    expect(parseAmountInput('1,500')).toBe(1500);
+    expect(parseAmountInput(' 12,345.67 ')).toBe(12345.67);
+    expect(parseAmountInput('0')).toBe(0);
+
+    expect(Number.isNaN(parseAmountInput(''))).toBe(true);
+    expect(Number.isNaN(parseAmountInput('   '))).toBe(true);
+    expect(Number.isNaN(parseAmountInput('-5'))).toBe(true);
+    expect(Number.isNaN(parseAmountInput('15.49abc'))).toBe(true);
+    expect(Number.isNaN(parseAmountInput('1,2'))).toBe(true);
+    expect(Number.isNaN(parseAmountInput('abc'))).toBe(true);
+    expect(Number.isNaN(parseAmountInput('.'))).toBe(true);
+  });
 });
 
 describe('dashboard totals, worth-it score, and entitlements', () => {
@@ -191,6 +218,31 @@ describe('dashboard totals, worth-it score, and entitlements', () => {
     );
     expect(great.verdict).toBe('great');
     expect(great.costPerUse).toBeCloseTo(1.2, 4);
+
+    // Non-USD currencies compare against USD thresholds instead of raw local units.
+    const twoUses = [
+      { id: 'u1', checkedInAt: '2026-12-10' },
+      { id: 'u2', checkedInAt: '2026-12-11' },
+    ];
+    const phpGreat = calculateWorthIt(149, twoUses, '2026-12-13', 'PHP');
+    expect(phpGreat.costPerUse).toBeCloseTo(74.5, 4);
+    expect(phpGreat.verdict).toBe('great');
+
+    const jpyFair = calculateWorthIt(1500, twoUses, '2026-12-13', 'JPY');
+    expect(jpyFair.costPerUse).toBeCloseTo(750, 4);
+    expect(jpyFair.verdict).toBe('fair');
+
+    const phpLow = calculateWorthIt(
+      1200,
+      [{ id: 'u1', checkedInAt: '2026-12-10' }],
+      '2026-12-13',
+      'PHP'
+    );
+    expect(phpLow.verdict).toBe('low');
+
+    const missingCheckins = calculateWorthIt(15.49, undefined, '2026-12-13', 'USD');
+    expect(missingCheckins.usesLast30Days).toBe(0);
+    expect(missingCheckins.verdict).toBe('unused');
   });
 
   test('entitlement helpers enforce the Free limit; "pro" without a valid key is Free', () => {
@@ -202,6 +254,9 @@ describe('dashboard totals, worth-it score, and entitlements', () => {
     expect(canAddActiveSubscription(FREE_ACTIVE_LIMIT - 1, free)).toBe(true);
     expect(canAddActiveSubscription(FREE_ACTIVE_LIMIT, free)).toBe(false);
     expect(canAddActiveSubscription(FREE_ACTIVE_LIMIT, keyless)).toBe(false);
+    expect(getRemainingFreeSlots(0, free)).toBe(FREE_ACTIVE_LIMIT);
+    expect(getRemainingFreeSlots(2, free)).toBe(1);
+    expect(getRemainingFreeSlots(5, free)).toBe(0);
     // Plus and Pro with real signed keys are covered in entitlements.test.ts.
   });
 });

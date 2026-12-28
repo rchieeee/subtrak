@@ -107,12 +107,17 @@ export function PeekingTrak({
   const bubble = useSharedValue(1);
 
   useEffect(() => {
-    rise.set(withDelay(140, withSpring(0, SPRING.peek)));
-    pawsIn.set(withDelay(330, withSpring(1, SPRING.settle)));
+    if (!alive) {
+      rise.set(0);
+      pawsIn.set(1);
+    } else {
+      rise.set(withDelay(140, withSpring(0, SPRING.peek)));
+      pawsIn.set(withDelay(330, withSpring(1, SPRING.settle)));
+    }
     return () => {
       if (happyTimer.current) clearTimeout(happyTimer.current);
     };
-  }, [rise, pawsIn]);
+  }, [alive, rise, pawsIn]);
 
   // The bubble answers a new message with a small pop from Trak's side.
   const firstMessage = useRef(true);

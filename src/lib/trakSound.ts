@@ -65,6 +65,9 @@ function fetchBytes(name: TrakSoundName): Promise<ArrayBuffer | null> {
     }
   })();
   bytes.set(name, pending);
+  void pending.then((result) => {
+    if (result === null && bytes.get(name) === pending) bytes.delete(name);
+  });
   return pending;
 }
 
@@ -82,6 +85,9 @@ function load(name: TrakSoundName, audio: AudioContext): Promise<AudioBuffer | n
     }
   });
   buffers.set(name, pending);
+  void pending.then((result) => {
+    if (result === null && buffers.get(name) === pending) buffers.delete(name);
+  });
   return pending;
 }
 

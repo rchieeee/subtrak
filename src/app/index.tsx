@@ -34,7 +34,7 @@ import { usePwaInstall } from '../context/PwaInstallContext';
 import { QUICK_CURRENCIES } from '../data/currencies';
 import { SERVICE_TEMPLATES } from '../data/templates';
 import { PAYMENT_CONFIG } from '../config/payments';
-import { FREE_ACTIVE_LIMIT } from '../lib/entitlements';
+import { FREE_ACTIVE_LIMIT, getRemainingFreeSlots } from '../lib/entitlements';
 import { isAnyPlanOnSale } from '../lib/payments';
 import { tapFeedback } from '../lib/haptics';
 import {
@@ -98,7 +98,7 @@ const FEATURES: { visual: FeatureVisual; title: string; body: string }[] = [
   {
     visual: 'calendar',
     title: 'A calendar of charges',
-    body: 'See which days money leaves your account. On the web, you can add a reminder to your own calendar.',
+    body: 'See which days money leaves your account, and add a reminder to your own calendar.',
   },
   {
     visual: 'kept',
@@ -126,7 +126,7 @@ const PRIVACY: { icon: AppIconName; title: string; body: string }[] = [
   {
     icon: 'download-outline',
     title: 'Yours to keep',
-    body: 'Download a backup file from Settings whenever you like.',
+    body: 'Export or restore a backup file in Settings whenever you like.',
   },
 ];
 
@@ -157,6 +157,8 @@ export default function LandingPage() {
   const canInstall =
     Platform.OS === 'web' && !isInstalled && installState !== 'native-app';
 
+  const subscriptions = useSubscriptionStore((s) => s.subscriptions);
+  const entitlement = useSubscriptionStore((s) => s.entitlement);
   const setHomeCurrency = useSubscriptionStore((s) => s.setHomeCurrency);
   const addBulkFromTemplates = useSubscriptionStore(
     (s) => s.addBulkFromTemplates
@@ -236,9 +238,20 @@ export default function LandingPage() {
     );
   };
 
+  const activeCount = useMemo(
+    () => subscriptions.filter((s) => s.status === 'active').length,
+    [subscriptions]
+  );
+  const remainingSlots = hydrated
+    ? getRemainingFreeSlots(activeCount, entitlement)
+    : FREE_ACTIVE_LIMIT;
+
   const trackPicked = () => {
     setHomeCurrency(currency);
-    if (pickedTemplates.length > 0) addBulkFromTemplates(pickedTemplates, currency);
+    const toImport = Number.isFinite(remainingSlots)
+      ? pickedTemplates.slice(0, Math.max(0, remainingSlots))
+      : pickedTemplates;
+    if (toImport.length > 0) addBulkFromTemplates(toImport, currency);
     router.push('/app');
   };
 
@@ -284,6 +297,7 @@ export default function LandingPage() {
             hitSlop={4}
             accessibilityRole="checkbox"
             accessibilityState={{ checked: selected }}
+            aria-checked={selected}
             accessibilityLabel={`${tpl.name}, ${price}`}
             style={({ pressed }) => [
               styles.chip,
@@ -338,18 +352,33 @@ export default function LandingPage() {
     <View style={styles.previewHold} />
   );
 
+  const importCount = Number.isFinite(remainingSlots)
+    ? Math.min(picked.length, Math.max(0, remainingSlots))
+    : picked.length;
+  const overFreeLimit =
+    Number.isFinite(remainingSlots) && picked.length > remainingSlots;
+
   const trackButton = (
-    <Button
-      label={
-        picked.length > 0
-          ? `Track ${picked.length === 1 ? 'this' : `these ${picked.length}`} in Subtrak`
-          : 'Open Subtrak'
-      }
-      variant="primary"
-      size="lg"
-      fullWidth
-      onPress={trackPicked}
-    />
+    <View style={styles.trackWrap}>
+      <Button
+        label={
+          importCount === 0
+            ? 'Open Subtrak'
+            : overFreeLimit
+            ? `Track first ${importCount} in Subtrak`
+            : `Track ${importCount === 1 ? 'this' : `these ${importCount}`} in Subtrak`
+        }
+        variant="primary"
+        size="lg"
+        fullWidth
+        onPress={trackPicked}
+      />
+      {overFreeLimit ? (
+        <Text style={[styles.caption, { color: colors.textSecondary }]}>
+          Free tracks {FREE_ACTIVE_LIMIT} active plans · Plus and Pro are unlimited.
+        </Text>
+      ) : null}
+    </View>
   );
 
   const priceNote = (
@@ -623,9 +652,20 @@ export default function LandingPage() {
 
         <View style={styles.footer}>
           <HairlineDivider />
-          <Text style={[styles.footerText, { color: colors.textSecondary }]}>
-            Subtrak. Service names and logos belong to their owners.
-          </Text>
+          <View style={styles.footerRow}>
+            <Text style={[styles.footerText, { color: colors.textSecondary }]}>
+              Subtrak. Service names and logos belong to their owners.
+            </Text>
+            <Pressable
+              onPress={() => router.push('/privacy')}
+              hitSlop={8}
+              accessibilityRole="link"
+              accessibilityLabel="Privacy"
+              style={({ pressed }) => [styles.footerLink, { opacity: pressed ? 0.55 : 1 }]}
+            >
+              <Text style={[styles.footerLinkText, { color: colors.accent }]}>Privacy</Text>
+            </Pressable>
+          </View>
         </View>
       </ScrollView>
     </View>
@@ -768,6 +808,9 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: RADIUS.outer,
     overflow: 'hidden',
+  },
+  trackWrap: {
+    gap: 8,
   },
   caption: {
     fontSize: 13,
@@ -943,9 +986,28 @@ const styles = StyleSheet.create({
   footer: {
     gap: 16,
   },
+  footerRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   footerText: {
     fontSize: 13,
     lineHeight: 18,
+    fontFamily: FONT_SANS,
+    flexShrink: 1,
+  },
+  footerLink: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  footerLinkText: {
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '500',
     fontFamily: FONT_SANS,
   },
 });

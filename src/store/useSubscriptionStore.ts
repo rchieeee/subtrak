@@ -6,7 +6,9 @@ import { SERVICE_TEMPLATES } from '../data/templates';
 import type { SyncedData } from '../lib/backend/types';
 import {
   addDaysToDateString,
+  convertCurrency,
   getTodayLocalDateString,
+  roundCurrencyAmount,
 } from '../lib/money';
 import type {
   AccountPlan,
@@ -140,6 +142,8 @@ interface SubscriptionState {
     subscriptions: Subscription[];
     hasCompletedOnboarding: boolean;
     installNudgeDismissed: boolean;
+    homeCurrency?: CurrencyCode;
+    paymentMethods?: string[];
   }) => void;
 }
 
@@ -376,14 +380,22 @@ export const useSubscriptionStore = create<SubscriptionState>()(
 
         templates.forEach((tpl, idx) => {
           if (existingTemplateIds.has(tpl.id)) return;
+          const targetCurrency = overrideCurrency ?? tpl.defaultCurrency;
+          const targetAmount =
+            targetCurrency === tpl.defaultCurrency
+              ? tpl.defaultAmount
+              : roundCurrencyAmount(
+                  convertCurrency(tpl.defaultAmount, tpl.defaultCurrency, targetCurrency),
+                  targetCurrency
+                );
           // Stagger renewal dates naturally over the next month for cleaner demo calendar
           const offsetDays = ((idx * 4 + 5) % 28) + 1;
           created.push(
             createSubscriptionFromInput({
               templateId: tpl.id,
               name: tpl.name,
-              amount: tpl.defaultAmount,
-              currency: overrideCurrency ?? tpl.defaultCurrency,
+              amount: targetAmount,
+              currency: targetCurrency,
               cycleUnit: tpl.defaultCycleUnit,
               cycleCount: tpl.defaultCycleCount,
               nextBillingDate: addDaysToDateString(today, offsetDays),
@@ -595,11 +607,13 @@ export const useSubscriptionStore = create<SubscriptionState>()(
       },
 
       restoreSnapshot: (snapshot) => {
-        set({
+        set((state) => ({
           subscriptions: snapshot.subscriptions,
           hasCompletedOnboarding: snapshot.hasCompletedOnboarding,
           installNudgeDismissed: snapshot.installNudgeDismissed,
-        });
+          homeCurrency: snapshot.homeCurrency ?? state.homeCurrency,
+          paymentMethods: snapshot.paymentMethods ?? state.paymentMethods,
+        }));
       },
     }),
     {

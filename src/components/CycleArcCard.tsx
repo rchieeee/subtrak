@@ -18,7 +18,6 @@ import {
 import { useIsHydrated } from '../theme/motion';
 import {
   FONT_NUMERIC,
-  FONT_SANS,
   getCardElevation,
   RADIUS,
   TABULAR_NUMS,
@@ -57,7 +56,7 @@ export function CycleArcCard({
   const hydrated = useIsHydrated();
   const isCompact = compact || (hydrated && width < 360);
 
-  const { ticks, todayMarker } = useMemo(() => {
+  const { ticks, todayMarker, remainingCharges, todayHasTrial } = useMemo(() => {
     const todayStr = getTodayLocalDateString();
     const today = parseLocalDate(todayStr);
     const year = today.getFullYear();
@@ -67,6 +66,7 @@ export function CycleArcCard({
 
     const billDays = new Set<number>();
     const trialDays = new Set<number>();
+    let upcomingInMonth = 0;
 
     for (const sub of subscriptions) {
       if (sub.status !== 'active') continue;
@@ -74,6 +74,7 @@ export function CycleArcCard({
       for (const dateStr of dates) {
         const d = parseLocalDate(dateStr);
         if (d.getMonth() === month && d.getFullYear() === year) {
+          if (d.getDate() >= todayDay) upcomingInMonth += 1;
           if (isTrialEndOccurrence(sub, dateStr)) {
             trialDays.add(d.getDate());
           } else {
@@ -138,16 +139,20 @@ export function CycleArcCard({
       computedTicks.push({ day, x1, y1, x2, y2, dotX, dotY, kind });
     }
 
-    return { ticks: computedTicks, todayMarker: todayDot };
+    return {
+      ticks: computedTicks,
+      todayMarker: todayDot,
+      remainingCharges: upcomingInMonth,
+      todayHasTrial: trialDays.has(todayDay),
+    };
   }, [subscriptions]);
 
   const dialCaption = useMemo(() => {
     const monthName = MONTH_NAMES[parseLocalDate(getTodayLocalDateString()).getMonth()];
-    const left = ticks.filter((t) => t.kind === 'bill' || t.kind === 'trial').length;
     if (isPreview && totals.activeCount === 0) return 'Pick services below to fill in your month';
-    if (left === 0) return `No more charges in ${monthName}`;
-    return `${left} ${left === 1 ? 'charge' : 'charges'} left in ${monthName}`;
-  }, [ticks, isPreview, totals.activeCount]);
+    if (remainingCharges === 0) return `No more charges in ${monthName}`;
+    return `${remainingCharges} ${remainingCharges === 1 ? 'charge' : 'charges'} left in ${monthName}`;
+  }, [remainingCharges, isPreview, totals.activeCount]);
 
   const decorativeProps =
     Platform.OS === 'web'
@@ -161,6 +166,32 @@ export function CycleArcCard({
     periodView === 'monthly' ? totals.monthlyTotal : totals.yearlyTotal;
   const secondaryValue =
     periodView === 'monthly' ? totals.yearlyTotal : totals.monthlyTotal;
+  const heroFormatted = formatCurrency(heroValue, homeCurrency);
+  const heroLen = heroFormatted.length;
+  const heroFontStyle =
+    heroLen >= 11
+      ? isCompact
+        ? { fontSize: 19, lineHeight: 24, letterSpacing: -0.5 }
+        : { fontSize: 22, lineHeight: 27, letterSpacing: -0.6 }
+      : heroLen >= 9
+      ? isCompact
+        ? { fontSize: 22, lineHeight: 27, letterSpacing: -0.6 }
+        : { fontSize: 26, lineHeight: 31, letterSpacing: -0.8 }
+      : heroLen >= 7
+      ? isCompact
+        ? { fontSize: 27, lineHeight: 31, letterSpacing: -0.8 }
+        : { fontSize: 32, lineHeight: 36, letterSpacing: -1.0 }
+      : isCompact
+      ? styles.heroAmountCompact
+      : undefined;
+  const heroUnitStyle =
+    heroLen >= 11
+      ? { fontSize: 12, letterSpacing: -0.2 }
+      : heroLen >= 9
+      ? { fontSize: 14, letterSpacing: -0.2 }
+      : heroLen >= 7
+      ? { fontSize: 15, letterSpacing: -0.2 }
+      : undefined;
 
   return (
     <View
@@ -259,7 +290,7 @@ export function CycleArcCard({
               cx={todayMarker.x}
               cy={todayMarker.y}
               r="2.8"
-              fill={colors.accent}
+              fill={todayHasTrial ? colors.warning : colors.accent}
             />
           ) : null}
         </Svg>
@@ -267,18 +298,19 @@ export function CycleArcCard({
         <View style={styles.dialAmountOverlay}>
           <RollingNumber
             value={heroValue}
-            formatted={formatCurrency(heroValue, homeCurrency)}
+            formatted={heroFormatted}
             suffix={`/${periodView === 'monthly' ? 'mo' : 'yr'}`}
             style={[
               styles.heroAmount,
-              isCompact && styles.heroAmountCompact,
-              { color: colors.text, fontFamily: FONT_SANS },
+              heroFontStyle,
+              { color: colors.text, fontFamily: FONT_NUMERIC },
             ]}
             suffixStyle={[
               styles.heroUnit,
+              heroUnitStyle,
               { color: colors.textMuted },
             ]}
-            accessibilityLabel={`${formatCurrency(heroValue, homeCurrency)} per ${
+            accessibilityLabel={`${heroFormatted} per ${
               periodView === 'monthly' ? 'month' : 'year'
             }`}
           />
@@ -304,7 +336,7 @@ export function CycleArcCard({
             style={[
               styles.cellValue,
               TABULAR_NUMS,
-              { color: colors.text, fontFamily: FONT_SANS },
+              { color: colors.text, fontFamily: FONT_NUMERIC },
             ]}
             accessibilityLabel={`${periodView === 'monthly' ? 'Yearly' : 'Monthly'} total ${formatCurrency(
               secondaryValue,

@@ -4,6 +4,7 @@ import {
   formatCycleLabel,
   getEffectiveChargeDate,
   getTrialEndDate,
+  isTrialActive,
   normalizeToMonthly,
 } from './money';
 import type { CurrencyCode, Subscription } from '../types/subscription';
@@ -62,7 +63,7 @@ export function buildSubscriptionsCsv(
         csvCell(monthly === null ? '' : monthly.toFixed(2), { text: false }),
         csvCell(CATEGORIES[sub.categoryId]?.label ?? ''),
         csvCell(sub.paymentMethod ?? ''),
-        csvCell(getTrialEndDate(sub) ?? ''),
+        csvCell(isTrialActive(sub, today) ? getTrialEndDate(sub) ?? '' : ''),
         csvCell(sub.cancelledAt ?? ''),
         csvCell(sub.notes ?? ''),
       ].join(',');

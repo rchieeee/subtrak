@@ -7,8 +7,11 @@ import {
   View,
   type ImageSourcePropType,
 } from 'react-native';
+import { resolveIconKey, type ServiceIconKey } from '../lib/serviceIconKey';
 import { FONT_SANS, useTheme } from '../theme/theme';
 import { AppIcon } from './ui/AppIcon';
+
+export { resolveIconKey };
 
 interface ServiceBadgeProps {
   iconText: string;
@@ -18,7 +21,7 @@ interface ServiceBadgeProps {
   name?: string;
 }
 
-const WEB_ICON_URIS: Record<string, string> = {
+const WEB_ICON_URIS: Record<ServiceIconKey, string> = {
   '1password': '/icons/1password.jpg',
   'adobe-cc': '/icons/adobe-cc.jpg',
   'amazon-prime': '/icons/amazon-prime.jpg',
@@ -82,7 +85,7 @@ const WEB_ICON_URIS: Record<string, string> = {
   'zoom-pro': '/icons/zoom-pro.jpg',
 };
 
-const NATIVE_ICON_SOURCES: Record<string, ImageSourcePropType> = {
+const NATIVE_ICON_SOURCES: Record<ServiceIconKey, ImageSourcePropType> = {
   '1password': require('../../public/icons/1password.jpg'),
   'adobe-cc': require('../../public/icons/adobe-cc.jpg'),
   'amazon-prime': require('../../public/icons/amazon-prime.jpg'),
@@ -145,90 +148,6 @@ const NATIVE_ICON_SOURCES: Record<string, ImageSourcePropType> = {
   'youtube-premium': require('../../public/icons/youtube.jpg'),
   'zoom-pro': require('../../public/icons/zoom-pro.jpg'),
 };
-
-const NAME_TO_KEY: [string, string][] = [
-  ['1password', '1password'],
-  ['adobe creative', 'adobe-cc'],
-  ['adobe cc', 'adobe-cc'],
-  ['amazon prime', 'amazon-prime'],
-  ['prime video', 'amazon-prime'],
-  ['apple music', 'apple-music'],
-  ['apple one', 'apple-one'],
-  ['apple tv', 'apple-tv'],
-  ['audible', 'audible'],
-  ['calm', 'calm'],
-  ['canva', 'canva-pro'],
-  ['chatgpt', 'chatgpt-plus'],
-  ['claude', 'claude-pro'],
-  ['crunchyroll', 'crunchyroll'],
-  ['cursor', 'cursor-pro'],
-  ['discord', 'discord-nitro'],
-  ['disney', 'disney-plus'],
-  ['dropbox', 'dropbox'],
-  ['duolingo', 'duolingo-super'],
-  ['expressvpn', 'expressvpn'],
-  ['figma', 'figma'],
-  ['google ai', 'gemini-advanced'],
-  ['gemini', 'gemini-advanced'],
-  ['github', 'github-copilot'],
-  ['google one', 'google-one'],
-  ['grammarly', 'grammarly'],
-  ['headspace', 'headspace'],
-  ['hulu', 'hulu'],
-  ['icloud', 'icloud-plus'],
-  ['kindle', 'kindle-unlimited'],
-  ['linear', 'linear'],
-  ['linkedin', 'linkedin-premium'],
-  ['mailchimp', 'mailchimp'],
-  ['hbo', 'max'],
-  ['max', 'max'],
-  ['medium', 'medium'],
-  ['microsoft 365', 'microsoft-365'],
-  ['midjourney', 'midjourney'],
-  ['netflix', 'netflix'],
-  ['nintendo', 'nintendo-switch'],
-  ['nordvpn', 'nordvpn'],
-  ['notion', 'notion'],
-  ['new york times', 'nytimes'],
-  ['nytimes', 'nytimes'],
-  ['obsidian', 'obsidian-sync'],
-  ['paramount', 'paramount-plus'],
-  ['patreon', 'patreon'],
-  ['peacock', 'peacock'],
-  ['perplexity', 'perplexity-pro'],
-  ['playstation', 'playstation-plus'],
-  ['proton', 'proton-unlimited'],
-  ['shopify', 'shopify'],
-  ['slack', 'slack-pro'],
-  ['soundcloud', 'soundcloud-go'],
-  ['spotify', 'spotify'],
-  ['strava', 'strava'],
-  ['substack', 'substack'],
-  ['supabase', 'supabase-pro'],
-  ['tidal', 'tidal'],
-  ['todoist', 'todoist'],
-  ['twitch', 'twitch-turbo'],
-  ['vercel', 'vercel-pro'],
-  ['xbox', 'xbox-game-pass'],
-  ['x premium', 'x-premium'],
-  ['twitter', 'x-premium'],
-  ['youtube', 'youtube-premium'],
-  ['zoom', 'zoom-pro'],
-];
-
-function resolveIconKey(templateId?: string, name?: string): string | null {
-  if (templateId && WEB_ICON_URIS[templateId]) {
-    return templateId;
-  }
-  const normalized = (name ?? '').trim().toLowerCase();
-  if (!normalized) return null;
-  for (const [needle, key] of NAME_TO_KEY) {
-    if (normalized === needle || normalized.includes(needle)) {
-      return key;
-    }
-  }
-  return null;
-}
 
 export function ServiceBadge({
   iconText,

@@ -30,7 +30,12 @@ import { usePwaInstall } from '../../../context/PwaInstallContext';
 import { useToast } from '../../../context/ToastContext';
 import { CATEGORIES } from '../../../data/categories';
 import { QUICK_CURRENCIES } from '../../../data/currencies';
-import { canAddActiveSubscription, LIMIT_REACHED_MESSAGE } from '../../../lib/entitlements';
+import {
+  canAddActiveSubscription,
+  FREE_ACTIVE_LIMIT,
+  getRemainingFreeSlots,
+  LIMIT_REACHED_MESSAGE,
+} from '../../../lib/entitlements';
 import {
   calculateDashboardTotals,
   convertCurrency,
@@ -212,10 +217,24 @@ export default function DashboardScreen() {
     router.push('/app/add');
   };
 
+  const remainingSlots = useMemo(
+    () => getRemainingFreeSlots(totals.activeCount, entitlement),
+    [totals.activeCount, entitlement]
+  );
+
   const toggleOnboardingTemplate = (id: string) => {
-    setOnboardingSelected((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+    setOnboardingSelected((prev) => {
+      if (prev.includes(id)) return prev.filter((item) => item !== id);
+      if (Number.isFinite(remainingSlots) && prev.length >= remainingSlots) {
+        showToast({
+          message: `Free includes up to ${FREE_ACTIVE_LIMIT} active subscriptions`,
+          detail: 'Pick 3 to start, or see Plus and Pro in Settings.',
+          tone: 'info',
+        });
+        return prev;
+      }
+      return [...prev, id];
+    });
   };
 
   const handleTrakPoke = () => {
@@ -236,7 +255,15 @@ export default function DashboardScreen() {
       installNudgeDismissed,
     };
     if (selectedOnboardingTemplates.length > 0) {
-      const count = addBulkFromTemplates(selectedOnboardingTemplates);
+      const toAdd = Number.isFinite(remainingSlots)
+        ? selectedOnboardingTemplates.slice(0, Math.max(0, remainingSlots))
+        : selectedOnboardingTemplates;
+      if (toAdd.length === 0) {
+        completeOnboarding();
+        scrollRef.current?.scrollTo({ y: 0, animated: false });
+        return;
+      }
+      const count = addBulkFromTemplates(toAdd);
       setJustCommittedCount(count);
       setOverviewCycleIdx(0);
       scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -454,6 +481,7 @@ export default function DashboardScreen() {
                   }
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: picked }}
+                  aria-checked={picked}
                   accessibilityLabel={`${tpl.name}, ${formattedPrice} per month`}
                   style={({ pressed }) => [
                     styles.serviceTile,

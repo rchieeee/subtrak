@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -240,6 +241,13 @@ function SignInForm() {
         An account keeps your email, your plan and payments, and a copy of your subscription list so
         your other devices can load it. You can delete it any time.
       </Text>
+      <Pressable
+        onPress={() => router.push('/privacy')}
+        accessibilityRole="link"
+        style={({ pressed }) => [styles.privacyLink, { opacity: pressed ? 0.5 : 1 }]}
+      >
+        <Text style={[styles.privacyLinkText, { color: colors.accent }]}>Read privacy details</Text>
+      </Pressable>
     </View>
   );
 }
@@ -501,6 +509,17 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     paddingHorizontal: 4,
     paddingTop: 8,
+    fontFamily: FONT_SANS,
+  },
+  privacyLink: {
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    paddingHorizontal: 4,
+    justifyContent: 'center',
+  },
+  privacyLinkText: {
+    fontSize: 14,
+    fontWeight: '500',
     fontFamily: FONT_SANS,
   },
   input: {

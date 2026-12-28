@@ -112,6 +112,14 @@ export function isFirstPurchase(entitlement: Entitlement, accountsOn: boolean = 
   return !entitlement.license && !(accountsOn && entitlement.server?.paidBefore);
 }
 
+export function getRemainingFreeSlots(
+  activeCount: number,
+  entitlement: Entitlement
+): number {
+  if (hasPlus(entitlement)) return Number.POSITIVE_INFINITY;
+  return Math.max(0, FREE_ACTIVE_LIMIT - activeCount);
+}
+
 export function canAddActiveSubscription(
   activeCount: number,
   entitlement: Entitlement

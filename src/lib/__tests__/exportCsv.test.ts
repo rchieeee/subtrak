@@ -57,4 +57,29 @@ describe('spreadsheet export', () => {
     expect(lines[1]).toBe('"Adobe, CC",Cancelled,12,USD,Yearly,,,Streaming & TV,Visa,,2026-11-02,');
     expect(lines[2]).toBe('Zoom,Active,12,USD,Yearly,2027-03-01,1.00,Streaming & TV,Visa,,,');
   });
+
+  it('only writes Trial ends for active trials, not expired converted ones', () => {
+    const csv = buildSubscriptionsCsv(
+      [
+        makeSub({
+          name: 'Active Trial',
+          isTrial: true,
+          trialEndsAt: '2026-12-20',
+          nextBillingDate: '2026-12-20',
+        }),
+        makeSub({
+          name: 'Old Trial',
+          isTrial: true,
+          trialEndsAt: '2026-11-01',
+          nextBillingDate: '2026-11-01',
+        }),
+      ],
+      'USD',
+      '2026-12-15'
+    );
+    const lines = csv.trim().split('\r\n');
+    expect(lines[1]).toContain(',2026-12-20,,');
+    expect(lines[2]).toContain(',,,');
+    expect(lines[2]).not.toContain('2026-11-01');
+  });
 });

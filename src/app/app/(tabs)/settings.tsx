@@ -4,7 +4,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Switch,
   Text,
@@ -14,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CurrencyPickerSheet } from '../../../components/CurrencyPickerSheet';
+import { ImportBackupSheet } from '../../../components/ImportBackupSheet';
 import { PlansSheet } from '../../../components/PlansSheet';
 import { AlertDialog } from '../../../components/ui/AlertDialog';
 import { AppIcon } from '../../../components/ui/AppIcon';
@@ -25,10 +25,11 @@ import { useToast } from '../../../context/ToastContext';
 import { CURRENCIES } from '../../../data/currencies';
 import { PAYMENT_CONFIG } from '../../../config/payments';
 import { ACCOUNTS_ON, IS_PRACTICE } from '../../../lib/backend';
+import { serializeBackup, type ParsedBackup } from '../../../lib/backup';
 import { buildYearIcs } from '../../../lib/calendarAlert';
 import { FREE_ACTIVE_LIMIT, getPlanStatus } from '../../../lib/entitlements';
 import { buildSubscriptionsCsv } from '../../../lib/exportCsv';
-import { downloadTextFile } from '../../../lib/fileDownload';
+import { saveOrShareTextFile } from '../../../lib/fileTransfer';
 import { canEnterLicenseKey, PLAN_NAMES } from '../../../lib/payments';
 import {
   calculateDashboardTotals,
@@ -99,6 +100,7 @@ export default function SettingsScreen() {
     reason?: string;
   }>({ mode: 'plans' });
   const [currencyVisible, setCurrencyVisible] = useState(false);
+  const [importVisible, setImportVisible] = useState(false);
   const [resetDialogVisible, setResetDialogVisible] = useState(false);
 
   const totals = useMemo(
@@ -116,6 +118,11 @@ export default function SettingsScreen() {
 
   const handleAddPm = () => {
     if (!pmDraft) return;
+    if (paymentMethods.some((pm) => pm.toLowerCase() === pmDraft.toLowerCase())) {
+      setNewPm('');
+      showToast({ message: `${pmDraft} is already in your list`, tone: 'info' });
+      return;
+    }
     addPaymentMethod(pmDraft);
     setNewPm('');
     showToast({ message: `Added ${pmDraft}`, tone: 'success' });
@@ -144,43 +151,57 @@ export default function SettingsScreen() {
   };
 
   const handleExport = async () => {
-    const payload = JSON.stringify(
-      {
-        app: 'Subtrak',
-        exportedAt: new Date().toISOString(),
-        homeCurrency,
-        subscriptions,
-      },
-      null,
-      2
+    const payload = serializeBackup({
+      homeCurrency,
+      paymentMethods,
+      subscriptions,
+    });
+    const filename = `subtrak-backup-${today}.json`;
+    const res = await saveOrShareTextFile({
+      content: payload,
+      filename,
+      mimeType: 'application/json',
+      uti: 'public.json',
+      dialogTitle: 'Save Subtrak backup',
+    });
+    showToast(
+      res.ok
+        ? {
+            message: res.method === 'download' ? 'Backup downloaded' : 'Backup ready to save',
+            detail: filename,
+            tone: 'success',
+          }
+        : { message: 'Couldn’t export the backup right now', tone: 'warning' }
     );
+  };
 
-    if (Platform.OS === 'web') {
-      if (typeof document === 'undefined') return;
-      const blob = new Blob([payload], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      const filename = `subtrak-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast({ message: 'Backup downloaded', detail: filename, tone: 'success' });
-      return;
-    }
-
-    // Phones: hand the backup to the share sheet (Save to Files, Notes, Mail…).
-    // Only report success when the person actually shared it.
-    try {
-      const result = await Share.share({ title: 'Subtrak backup', message: payload });
-      if (result.action === Share.sharedAction) {
-        showToast({ message: 'Backup shared', tone: 'success' });
-      }
-    } catch {
-      showToast({ message: 'Couldn’t open the share sheet', tone: 'warning' });
-    }
+  const handleRestoreBackup = (backup: ParsedBackup) => {
+    const prevSnapshot = {
+      subscriptions,
+      homeCurrency,
+      paymentMethods,
+      hasCompletedOnboarding,
+      installNudgeDismissed,
+    };
+    restoreSnapshot({
+      subscriptions: backup.subscriptions,
+      homeCurrency: backup.homeCurrency,
+      paymentMethods: backup.paymentMethods,
+      hasCompletedOnboarding: true,
+      installNudgeDismissed,
+    });
+    showToast({
+      message:
+        backup.subscriptions.length === 0
+          ? 'Restored empty backup'
+          : `Restored ${backup.subscriptions.length} ${
+              backup.subscriptions.length === 1 ? 'subscription' : 'subscriptions'
+            }`,
+      detail: `Totals are in ${backup.homeCurrency}`,
+      tone: 'success',
+      undoLabel: 'Undo',
+      onUndo: () => restoreSnapshot(prevSnapshot),
+    });
   };
 
   const openPlans = (options: { mode?: 'plans' | 'key'; plan?: PaidPlan; reason?: string } = {}) => {
@@ -188,36 +209,36 @@ export default function SettingsScreen() {
     setPlansVisible(true);
   };
 
-  // Plus: every subscription as a spreadsheet file.
+  // Plus: every subscription as a spreadsheet file (Web, iOS, iPadOS, Android).
   const handleExportCsv = async () => {
     if (!paidPlan) {
       openPlans({ plan: 'plus', reason: 'Spreadsheet export comes with Plus and Pro.' });
       return;
     }
     const csv = buildSubscriptionsCsv(subscriptions, homeCurrency, today);
-    if (Platform.OS === 'web') {
-      const filename = `subtrak-${today}.csv`;
-      // The byte-order mark makes Excel read ₱, € and ¥ correctly.
-      const saved = downloadTextFile(`\uFEFF${csv}`, filename, 'text/csv;charset=utf-8');
-      showToast(
-        saved
-          ? { message: 'Spreadsheet downloaded', detail: filename, tone: 'success' }
-          : { message: 'Couldn’t save the file', tone: 'warning' }
-      );
-      return;
-    }
-    try {
-      const result = await Share.share({ title: 'Subtrak spreadsheet', message: csv });
-      if (result.action === Share.sharedAction) {
-        showToast({ message: 'Spreadsheet shared', tone: 'success' });
-      }
-    } catch {
-      showToast({ message: 'Couldn’t open the share sheet', tone: 'warning' });
-    }
+    const filename = `subtrak-${today}.csv`;
+    // The byte-order mark makes Excel read ₱, € and ¥ correctly.
+    const res = await saveOrShareTextFile({
+      content: `\uFEFF${csv}`,
+      filename,
+      mimeType: 'text/csv',
+      uti: 'public.comma-separated-values-text',
+      dialogTitle: 'Export Subtrak spreadsheet',
+    });
+    showToast(
+      res.ok
+        ? {
+            message:
+              res.method === 'download' ? 'Spreadsheet downloaded' : 'Spreadsheet ready to save',
+            detail: filename,
+            tone: 'success',
+          }
+        : { message: 'Couldn’t save the spreadsheet', tone: 'warning' }
+    );
   };
 
-  // Pro: a year of renewals as one calendar file (web only: it's a download).
-  const handleYearCalendar = () => {
+  // Pro: a year of renewals as one calendar file (Web, iOS, iPadOS, Android).
+  const handleYearCalendar = async () => {
     if (paidPlan !== 'pro') {
       openPlans({ plan: 'pro', reason: 'A year of renewals in your calendar comes with Pro.' });
       return;
@@ -227,15 +248,27 @@ export default function SettingsScreen() {
       showToast({ message: 'Nothing renews in the next year', tone: 'info' });
       return;
     }
-    const saved = downloadTextFile(content, 'subtrak-renewals.ics', 'text/calendar;charset=utf-8');
+    const res = await saveOrShareTextFile({
+      content,
+      filename: 'subtrak-renewals.ics',
+      mimeType: 'text/calendar',
+      uti: 'com.apple.ical.ics',
+      dialogTitle: 'Add renewals to Calendar',
+    });
     showToast(
-      saved
+      res.ok
         ? {
-            message: `Downloaded ${count} ${count === 1 ? 'renewal' : 'renewals'}`,
-            detail: 'Open the file to add them to your calendar.',
+            message:
+              res.method === 'download'
+                ? `Downloaded ${count} ${count === 1 ? 'renewal' : 'renewals'}`
+                : `${count} ${count === 1 ? 'renewal' : 'renewals'} ready for Calendar`,
+            detail:
+              res.method === 'download'
+                ? 'Open the file to add them to your calendar.'
+                : 'Pick Calendar or Save to Files in the share sheet.',
             tone: 'success',
           }
-        : { message: 'Couldn’t save the file', tone: 'warning' }
+        : { message: 'Couldn’t save the calendar file', tone: 'warning' }
     );
   };
 
@@ -551,6 +584,14 @@ export default function SettingsScreen() {
             onPress={() => void handleExport()}
           />
           <ListRow
+            icon="upload-outline"
+            tone="neutral"
+            title="Import backup"
+            subtitle="Restore from a .json backup file"
+            chevron
+            onPress={() => setImportVisible(true)}
+          />
+          <ListRow
             icon="table-outline"
             tone="neutral"
             title="Export spreadsheet"
@@ -562,13 +603,9 @@ export default function SettingsScreen() {
             icon="calendar-clear-outline"
             tone="neutral"
             title="Add a year of renewals to Calendar"
-            subtitle={
-              Platform.OS === 'web'
-                ? 'One file, two reminders for each charge'
-                : 'Works in the web version of Subtrak'
-            }
+            subtitle="One .ics file, two reminders for each charge"
             value={paidPlan === 'pro' ? undefined : 'Pro'}
-            onPress={Platform.OS === 'web' ? handleYearCalendar : undefined}
+            onPress={() => void handleYearCalendar()}
           />
           <ListRow
             icon="flask-outline"
@@ -594,6 +631,14 @@ export default function SettingsScreen() {
             onPress={() => router.push('/')}
             accessibilityHint="Opens the Subtrak home page"
           />
+          <ListRow
+            icon="shield-checkmark-outline"
+            tone="neutral"
+            title="Privacy"
+            chevron
+            onPress={() => router.push('/privacy')}
+            accessibilityHint="Opens Subtrak’s privacy details"
+          />
         </ListSection>
       </ScrollView>
 
@@ -610,6 +655,14 @@ export default function SettingsScreen() {
         value={homeCurrency}
         onChange={handleChangeCurrency}
         onClose={() => setCurrencyVisible(false)}
+      />
+
+      <ImportBackupSheet
+        visible={importVisible}
+        currentCount={subscriptions.length}
+        fallbackCurrency={homeCurrency}
+        onRestore={handleRestoreBackup}
+        onClose={() => setImportVisible(false)}
       />
 
       <AlertDialog

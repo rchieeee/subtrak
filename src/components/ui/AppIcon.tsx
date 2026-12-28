@@ -65,6 +65,7 @@ export type AppIconName =
   | 'trash-outline'
   | 'trending-up-outline'
   | 'trophy-outline'
+  | 'upload-outline'
   | 'volume-high-outline'
   | 'volume-mute-outline';
 
@@ -579,6 +580,13 @@ export function AppIcon({
             <Line x1="12" y1="14" x2="12" y2="19.5" {...strokeProps} />
             <Line x1="8" y1="19.5" x2="16" y2="19.5" {...strokeProps} />
           </>
+        );
+      case 'upload-outline':
+        return (
+          <Path
+            d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5"
+            {...strokeProps}
+          />
         );
       case 'volume-high-outline':
         return (

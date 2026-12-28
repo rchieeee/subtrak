@@ -17,6 +17,7 @@ import {
   formatCurrency,
   formatFriendlyDate,
   getTodayLocalDateString,
+  isValidDateString,
 } from '../../lib/money';
 import { goBackOr } from '../../lib/navigation';
 import { useSubscriptionStore } from '../../store/useSubscriptionStore';
@@ -45,10 +46,17 @@ export default function AwayScreen() {
   const [back, setBack] = useState(addDaysToDateString(today, 14));
   const [plansVisible, setPlansVisible] = useState(false);
 
-  // Moving "Leaving" past "Back" pushes Back along, so the range is never empty.
+  // Ignore cleared/invalid web date inputs, and keep the range non-empty.
   const changeLeaving = (next: string) => {
+    if (!isValidDateString(next)) return;
     setLeaving(next);
     if (next > back) setBack(next);
+  };
+
+  const changeBack = (next: string) => {
+    if (!isValidDateString(next)) return;
+    setBack(next);
+    if (next < leaving) setLeaving(next);
   };
 
   const summary = useMemo(
@@ -130,7 +138,7 @@ export default function AwayScreen() {
                   <Text style={[styles.dateLabel, { color: colors.text }]}>Back</Text>
                   <DateField
                     value={back}
-                    onChange={setBack}
+                    onChange={changeBack}
                     minimumDate={leaving}
                     accessibilityLabel="Day you’re back"
                   />

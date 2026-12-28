@@ -263,6 +263,24 @@ export function convertCurrency(
   return usdValue * toRate;
 }
 
+export function roundCurrencyAmount(amount: number, currency: CurrencyCode): number {
+  const meta = CURRENCIES[currency] ?? CURRENCIES.USD;
+  const factor = Math.pow(10, meta.decimals);
+  return Math.round((Number.isFinite(amount) ? amount : 0) * factor) / factor;
+}
+
+/**
+ * Strictly parses a user-typed price string. Supports optional thousands commas
+ * (e.g. "1,500" or "12,345.67") and rejects negatives, trailing text, or broken commas.
+ */
+export function parseAmountInput(raw: string): number {
+  const trimmed = raw.trim();
+  if (!trimmed || !/\d/.test(trimmed)) return Number.NaN;
+  if (!/^(\d{1,3}(,\d{3})+|\d*)(\.\d+)?$/.test(trimmed)) return Number.NaN;
+  const parsed = Number(trimmed.replace(/,/g, ''));
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : Number.NaN;
+}
+
 export function formatCurrency(amount: number, currency: CurrencyCode): string {
   const meta = CURRENCIES[currency] ?? CURRENCIES.USD;
   const safe = Number.isFinite(amount) ? amount : 0;
@@ -439,11 +457,13 @@ export interface WorthItResult {
 
 export function calculateWorthIt(
   monthlyAmountInHomeCurrency: number,
-  checkins: UsageCheckin[],
-  referenceDateStr: string = getTodayLocalDateString()
+  checkins: UsageCheckin[] | undefined,
+  referenceDateStr: string = getTodayLocalDateString(),
+  currency: CurrencyCode = 'USD'
 ): WorthItResult {
   const cutoff = addDaysToDateString(referenceDateStr, -30);
-  const usesLast30Days = checkins.filter(
+  const safeCheckins = Array.isArray(checkins) ? checkins : [];
+  const usesLast30Days = safeCheckins.filter(
     (c) => c.checkedInAt >= cutoff && c.checkedInAt <= referenceDateStr
   ).length;
 
@@ -457,7 +477,8 @@ export function calculateWorthIt(
   }
 
   const costPerUse = monthlyAmountInHomeCurrency / usesLast30Days;
-  if (usesLast30Days >= 8 || costPerUse <= 2) {
+  const costPerUseUsd = convertCurrency(costPerUse, currency, 'USD');
+  if (usesLast30Days >= 8 || costPerUseUsd <= 2) {
     return {
       usesLast30Days,
       costPerUse,
@@ -465,7 +486,7 @@ export function calculateWorthIt(
       label: 'Great value',
     };
   }
-  if (usesLast30Days >= 3 || costPerUse <= 6) {
+  if (usesLast30Days >= 3 || costPerUseUsd <= 6) {
     return {
       usesLast30Days,
       costPerUse,

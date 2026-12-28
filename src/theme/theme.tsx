@@ -5,6 +5,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import { useIsHydrated } from './motion';
 import { useSubscriptionStore } from '../store/useSubscriptionStore';
 
 export interface ThemeColors {
@@ -231,10 +232,12 @@ const ThemeContext = createContext<ThemeContextValue>({
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
   const themePreference = useSubscriptionStore((s) => s.themePreference);
+  const hydrated = useIsHydrated();
 
   const isDark =
-    themePreference === 'dark' ||
-    (themePreference === 'system' && systemScheme === 'dark');
+    hydrated &&
+    (themePreference === 'dark' ||
+      (themePreference === 'system' && systemScheme === 'dark'));
 
   const value = useMemo(
     () => ({

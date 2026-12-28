@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CancelSuccessModal } from '../../components/CancelSuccessModal';
+import { PlansSheet } from '../../components/PlansSheet';
 import { ServiceBadge } from '../../components/ServiceBadge';
 import { SubtrakMascot } from '../../components/SubtrakMascot';
 import { AlertDialog } from '../../components/ui/AlertDialog';
@@ -21,7 +23,15 @@ import { FrostedSurface } from '../../components/ui/FrostedSurface';
 import { HairlineDivider } from '../../components/ui/Surface';
 import { useToast } from '../../context/ToastContext';
 import { CATEGORIES } from '../../data/categories';
-import { downloadRenewalReminder } from '../../lib/calendarAlert';
+import {
+  buildRenewalIcs,
+  getRenewalReminderFilename,
+} from '../../lib/calendarAlert';
+import {
+  canAddActiveSubscription,
+  LIMIT_REACHED_MESSAGE,
+} from '../../lib/entitlements';
+import { saveOrShareTextFile } from '../../lib/fileTransfer';
 import { successFeedback } from '../../lib/haptics';
 import { goBackOr } from '../../lib/navigation';
 import {
@@ -58,6 +68,7 @@ export default function SubscriptionDetailScreen() {
 
   const subscriptions = useSubscriptionStore((s) => s.subscriptions);
   const homeCurrency = useSubscriptionStore((s) => s.homeCurrency);
+  const entitlement = useSubscriptionStore((s) => s.entitlement);
   const cancelSubscription = useSubscriptionStore((s) => s.cancelSubscription);
   const reactivateSubscription = useSubscriptionStore(
     (s) => s.reactivateSubscription
@@ -81,7 +92,11 @@ export default function SubscriptionDetailScreen() {
     undefined
   );
   const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
-  const [reminderStatus, setReminderStatus] = useState('');
+  const [plansVisible, setPlansVisible] = useState(false);
+  const [reminderStatus, setReminderStatus] = useState<{
+    text: string;
+    tone: 'success' | 'warning';
+  } | null>(null);
   const [icsJustSaved, setIcsJustSaved] = useState(false);
   const [useJustLogged, setUseJustLogged] = useState(false);
   const icsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -137,7 +152,12 @@ export default function SubscriptionDetailScreen() {
   const friendlyDate = formatFriendlyDate(effectiveDate, { weekday: true });
   const trialLive = isTrialActive(sub);
   const daysUntil = getDaysUntil(effectiveDate);
-  const worthIt = calculateWorthIt(monthlyHome, sub.usageCheckins);
+  const worthIt = calculateWorthIt(
+    monthlyHome,
+    sub.usageCheckins,
+    undefined,
+    homeCurrency
+  );
   const category = CATEGORIES[sub.categoryId];
 
   const handleOpenCancelLink = () => {
@@ -170,7 +190,11 @@ export default function SubscriptionDetailScreen() {
 
   const handleKeepPaid = () => {
     const prevTrialEnd = sub.trialEndsAt;
-    updateSubscription(sub.id, { isTrial: false });
+    const prevNextBilling = sub.nextBillingDate;
+    updateSubscription(sub.id, {
+      isTrial: false,
+      nextBillingDate: effectiveDate,
+    });
     showToast({
       message: `${sub.name} set to paid plan`,
       tone: 'success',
@@ -179,11 +203,17 @@ export default function SubscriptionDetailScreen() {
         updateSubscription(sub.id, {
           isTrial: true,
           trialEndsAt: prevTrialEnd ?? effectiveDate,
+          nextBillingDate: prevNextBilling,
         }),
     });
   };
 
   const handleReactivate = () => {
+    const activeCount = subscriptions.filter((s) => s.status === 'active').length;
+    if (!canAddActiveSubscription(activeCount, entitlement)) {
+      setPlansVisible(true);
+      return;
+    }
     reactivateSubscription(sub.id);
     showToast({
       message: `${sub.name} reactivated`,
@@ -220,43 +250,62 @@ export default function SubscriptionDetailScreen() {
     });
   };
 
-  const handleExportReminder = () => {
+  const handleExportReminder = async () => {
     const formatted = formatCurrency(convertedAmount, homeCurrency);
-    const res = downloadRenewalReminder(sub, effectiveDate, formatted);
+    const filename = getRenewalReminderFilename(sub);
+    const icsContent = buildRenewalIcs(sub, effectiveDate, formatted);
+    const res = await saveOrShareTextFile({
+      content: icsContent,
+      filename,
+      mimeType: 'text/calendar',
+      uti: 'com.apple.ical.ics',
+      dialogTitle: `Add ${sub.name} reminder to Calendar`,
+    });
     const leadDays =
       typeof sub.reminderDaysBefore === 'number' &&
       Number.isFinite(sub.reminderDaysBefore)
         ? Math.max(1, Math.min(30, Math.round(sub.reminderDaysBefore)))
         : 3;
-    setIcsJustSaved(true);
-    if (icsTimerRef.current) clearTimeout(icsTimerRef.current);
-    icsTimerRef.current = setTimeout(() => setIcsJustSaved(false), 2400);
 
-    // On iOS/Android there is no document to download into. The old code still
-    // reported success, so people believed an alarm existed when none did.
     if (!res.ok) {
       setIcsJustSaved(false);
-      setReminderStatus('Calendar export works in the web app for now.');
+      setReminderStatus({
+        text: 'Couldn’t create the calendar file on this device.',
+        tone: 'warning',
+      });
       showToast({
-        message: 'Calendar export isn’t available here yet',
-        detail: 'Open Subtrak in your browser to save the .ics alarm',
+        message: 'Couldn’t create the reminder file',
         tone: 'warning',
       });
       return;
     }
-    setReminderStatus(`Saved ${res.filename} · alerts ${leadDays}d before ${friendlyDate}`);
+
+    setIcsJustSaved(true);
+    if (icsTimerRef.current) clearTimeout(icsTimerRef.current);
+    icsTimerRef.current = setTimeout(() => setIcsJustSaved(false), 2400);
+
+    setReminderStatus({
+      text:
+        res.method === 'download'
+          ? `Saved ${filename} · alerts ${leadDays}d before ${friendlyDate}`
+          : `Calendar file ready · alerts ${leadDays}d before ${friendlyDate}`,
+      tone: 'success',
+    });
     showToast({
-      message: 'Calendar alarm saved',
+      message: res.method === 'download' ? 'Calendar alarm saved' : 'Reminder ready for Calendar',
       detail: `Alerts ${leadDays}d before ${friendlyDate}`,
       tone: 'success',
     });
   };
 
-  const priceHike =
-    sub.priceHistory.length >= 2
-      ? sub.priceHistory[sub.priceHistory.length - 1].amount -
-        sub.priceHistory[sub.priceHistory.length - 2].amount
-      : 0;
+  const priceHike = (() => {
+    if (sub.priceHistory.length < 2) return 0;
+    const latest = sub.priceHistory[sub.priceHistory.length - 1];
+    const previous = sub.priceHistory[sub.priceHistory.length - 2];
+    const latestAmt = convertCurrency(latest.amount, latest.currency, sub.currency);
+    const prevAmt = convertCurrency(previous.amount, previous.currency, sub.currency);
+    return latestAmt - prevAmt;
+  })();
 
   const statusMeta =
     sub.status === 'cancelled'
@@ -390,6 +439,9 @@ export default function SubscriptionDetailScreen() {
                 Per bill
               </Text>
               <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
                 style={[
                   styles.metricVal,
                   TABULAR_NUMS,
@@ -425,13 +477,16 @@ export default function SubscriptionDetailScreen() {
                 Yearly
               </Text>
               <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
                 style={[
                   styles.metricVal,
                   TABULAR_NUMS,
                   { color: colors.text, fontFamily: FONT_SANS },
                 ]}
               >
-                {formatCurrency(yearlyHome, homeCurrency)}/yr
+                {formatCurrency(yearlyHome, homeCurrency)}
               </Text>
               <Text
                 style={[
@@ -529,17 +584,23 @@ export default function SubscriptionDetailScreen() {
                 onPress={handleKeepPaid}
               />
               <Button
-                label="Cancel trial"
+                label="Mark as cancelled"
                 variant="destructive"
                 size="sm"
                 onPress={handleCancelSub}
               />
               <Button
-                label={icsJustSaved ? 'Saved .ics' : 'Set reminder (.ics)'}
+                label={
+                  icsJustSaved
+                    ? 'Saved .ics'
+                    : Platform.OS === 'web'
+                    ? 'Set reminder (.ics)'
+                    : 'Add to Calendar'
+                }
                 leftIcon={icsJustSaved ? 'checkmark' : 'calendar-outline'}
                 variant="secondary"
                 size="sm"
-                onPress={handleExportReminder}
+                onPress={() => void handleExportReminder()}
               />
             </View>
           </View>
@@ -576,11 +637,17 @@ export default function SubscriptionDetailScreen() {
               </View>
             </View>
             <Button
-              label={icsJustSaved ? 'Saved .ics' : 'Download .ics'}
+              label={
+                icsJustSaved
+                  ? 'Saved .ics'
+                  : Platform.OS === 'web'
+                  ? 'Download .ics'
+                  : 'Add to Calendar'
+              }
               leftIcon={icsJustSaved ? 'checkmark' : 'calendar-outline'}
               variant="secondary"
               size="sm"
-              onPress={handleExportReminder}
+              onPress={() => void handleExportReminder()}
             />
           </View>
         ) : null}
@@ -590,19 +657,43 @@ export default function SubscriptionDetailScreen() {
             style={[
               styles.reminderBanner,
               {
-                backgroundColor: colors.accentSoft,
-                borderColor: colors.accentBorder,
+                backgroundColor:
+                  reminderStatus.tone === 'warning'
+                    ? colors.warningSoft
+                    : colors.accentSoft,
+                borderColor:
+                  reminderStatus.tone === 'warning'
+                    ? colors.warningBorder
+                    : colors.accentBorder,
               },
             ]}
             accessibilityLiveRegion="polite"
           >
             <AppIcon
-              name="checkmark-circle"
+              name={
+                reminderStatus.tone === 'warning'
+                  ? 'alert-circle-outline'
+                  : 'checkmark-circle'
+              }
               size={15}
-              color={colors.accent}
+              color={
+                reminderStatus.tone === 'warning'
+                  ? colors.warning
+                  : colors.accent
+              }
             />
-            <Text style={[styles.reminderBannerText, { color: colors.accentDark }]}>
-              {reminderStatus}
+            <Text
+              style={[
+                styles.reminderBannerText,
+                {
+                  color:
+                    reminderStatus.tone === 'warning'
+                      ? colors.warning
+                      : colors.accentDark,
+                },
+              ]}
+            >
+              {reminderStatus.text}
             </Text>
           </View>
         ) : null}
@@ -683,7 +774,7 @@ export default function SubscriptionDetailScreen() {
             {sub.cancelSteps && sub.cancelSteps.length > 0 ? (
               <View style={styles.stepsList}>
                 {sub.cancelSteps.map((stepText, idx) => (
-                  <View key={stepText} style={styles.stepRow}>
+                  <View key={`${idx}-${stepText}`} style={styles.stepRow}>
                     <View
                       style={[
                         styles.stepBadge,
@@ -883,6 +974,12 @@ export default function SubscriptionDetailScreen() {
         onConfirm={handleDelete}
         onCancel={() => setDeleteDialogVisible(false)}
       />
+
+      <PlansSheet
+        visible={plansVisible}
+        reason={LIMIT_REACHED_MESSAGE}
+        onClose={() => setPlansVisible(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -1047,8 +1144,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     flex: 1,
+    minWidth: 0,
   },
   reminderTextWrap: {
+    flex: 1,
+    minWidth: 0,
     gap: 1,
   },
   reminderTitle: {

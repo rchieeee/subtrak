@@ -160,10 +160,16 @@ export function SubtrakMascot({
   // Arrive once; a celebrating Trak arrives with two happy hops.
   const entered = useRef(false);
   useEffect(() => {
-    if (!animateEntrance || entered.current) return;
+    if (!animateEntrance) return;
+    if (!alive) {
+      entered.current = true;
+      enter.set(1);
+      return;
+    }
+    if (entered.current) return;
     entered.current = true;
     enter.set(withSpring(1, SPRING.enter));
-    if (mood === 'celebrate' && alive) {
+    if (mood === 'celebrate') {
       cheerTimer.current = setTimeout(() => {
         hopUp(size * 0.14, false);
         cheerTimer.current = setTimeout(() => hopUp(size * 0.09, false), 430);
@@ -171,7 +177,7 @@ export function SubtrakMascot({
     }
     // hopUp only touches shared values; running this once on mount is intended.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [animateEntrance]);
+  }, [animateEntrance, alive]);
 
   useEffect(() => {
     return () => {

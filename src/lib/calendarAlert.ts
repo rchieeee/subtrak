@@ -1,6 +1,11 @@
 import { getMonthCharges } from './calendarInsights';
 import { downloadTextFile } from './fileDownload';
-import { addDaysToDateString, formatCurrency, parseLocalDate } from './money';
+import {
+  addDaysToDateString,
+  formatCurrency,
+  isTrialEndOccurrence,
+  parseLocalDate,
+} from './money';
 import type { CurrencyCode, Subscription } from '../types/subscription';
 
 function toIcsDate(dateStr: string): string {
@@ -40,7 +45,8 @@ export function buildRenewalIcs(
   const leadDays = Math.max(1, Math.min(30, Math.round(rawLeadDays)));
   const startDate = toIcsDate(effectiveDate);
   const endDate = toIcsDate(addDaysToDateString(effectiveDate, 1));
-  const actionKind = sub.isTrial ? 'Cancel or review trial' : 'Upcoming renewal';
+  const isTrial = isTrialEndOccurrence(sub, effectiveDate);
+  const actionKind = isTrial ? 'Cancel or review trial' : 'Upcoming renewal';
   const summary = `Subtrak: ${actionKind} — ${sub.name} (${homeAmountFormatted})`;
 
   const descLines = [
@@ -52,7 +58,7 @@ export function buildRenewalIcs(
     descLines.push(`Cancel / manage billing: ${sub.cancelUrl}`);
   }
   const description = descLines.join('\n');
-  const alarmDesc = sub.isTrial
+  const alarmDesc = isTrial
     ? `${sub.name} trial ends soon (${homeAmountFormatted}).`
     : `${sub.name} renews soon (${homeAmountFormatted}).`;
 
@@ -86,12 +92,16 @@ export function buildRenewalIcs(
   ].join('\r\n');
 }
 
+export function getRenewalReminderFilename(sub: Subscription): string {
+  return `subtrak-${toSafeSlug(sub.name)}-reminder.ics`;
+}
+
 export function downloadRenewalReminder(
   sub: Subscription,
   effectiveDate: string,
   homeAmountFormatted: string
 ): { ok: boolean; filename: string } {
-  const filename = `subtrak-${toSafeSlug(sub.name)}-reminder.ics`;
+  const filename = getRenewalReminderFilename(sub);
   const icsContent = buildRenewalIcs(sub, effectiveDate, homeAmountFormatted);
   return { ok: downloadTextFile(icsContent, filename, 'text/calendar;charset=utf-8'), filename };
 }
