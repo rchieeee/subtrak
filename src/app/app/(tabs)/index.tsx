@@ -261,7 +261,7 @@ export default function DashboardScreen() {
         scrollRef.current?.scrollTo({ y: 0, animated: false });
         return;
       }
-      const count = addBulkFromTemplates(toAdd);
+      const count = addBulkFromTemplates(toAdd, homeCurrency);
       setJustCommittedCount(count);
       setOverviewCycleIdx(0);
       scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -1025,6 +1025,11 @@ export default function DashboardScreen() {
                                         `/app/detail?id=${subItem.id}`
                                       )
                                     }
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`${subItem.name}, ${formatCurrency(
+                                      monthlyAmt,
+                                      homeCurrency
+                                    )} per month`}
                                     style={({ pressed }) => [
                                       styles.catSubRow,
                                       pressed && {

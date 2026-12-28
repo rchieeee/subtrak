@@ -252,10 +252,10 @@ export default function AddEditSubscriptionScreen() {
     }
 
     if (savingRef.current) return;
-    savingRef.current = true;
     setFieldErrors({});
 
     if (existing) {
+      savingRef.current = true;
       updateSubscription(existing.id, {
         templateId,
         name: cleanName,
@@ -292,6 +292,7 @@ export default function AddEditSubscriptionScreen() {
       return;
     }
 
+    savingRef.current = true;
     addSubscription({
       templateId,
       name: cleanName,
@@ -514,8 +515,23 @@ export default function AddEditSubscriptionScreen() {
             <Pressable
               onPress={() => {
                 setTemplateId(undefined);
+                setName('');
+                setAmountStr('');
+                setCurrency(homeCurrency);
+                setCycleUnit('month');
+                setCycleCountStr('1');
+                setNextBillingDate(addCycle(today, 'month', 1));
+                setCategoryId('other');
+                setPaymentMethod(paymentMethods[0] ?? 'Visa');
+                setReminderDaysBefore(3);
+                setIsTrial(false);
+                setTrialEndsAt(addDaysToDateString(today, 7));
+                setColor(COLOR_SWATCHES[0]);
+                setIconText('');
                 setCancelUrl(undefined);
                 setCancelSteps(undefined);
+                setNotes('');
+                setShowMoreDetails(false);
                 setFieldErrors({});
                 setStep('form');
               }}
@@ -571,6 +587,11 @@ export default function AddEditSubscriptionScreen() {
                     onHoverOut={() =>
                       setHoveredId((curr) => (curr === tpl.id ? null : curr))
                     }
+                    accessibilityRole="button"
+                    accessibilityLabel={`Add ${tpl.name}, ${formatCurrency(
+                      tpl.defaultAmount,
+                      tpl.defaultCurrency
+                    )} per ${tpl.defaultCycleUnit}`}
                     style={({ pressed }) => [
                       styles.templateRow,
                       {

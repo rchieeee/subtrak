@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { parseBackupJson, type ParsedBackup } from '../lib/backup';
 import { pickBackupJsonFile } from '../lib/fileTransfer';
-import { formatFriendlyDate } from '../lib/money';
+import { formatFriendlyDate, formatLocalDate, isValidDateString } from '../lib/money';
 import { FONT_SANS, RADIUS, TABULAR_NUMS, useTheme } from '../theme/theme';
 import type { CurrencyCode } from '../types/subscription';
 import { AnimatedModalShell } from './ui/AnimatedModalShell';
@@ -95,9 +95,13 @@ export function ImportBackupSheet({
     onClose();
   };
 
-  const exportedDay = preview?.exportedAt
-    ? preview.exportedAt.slice(0, 10)
-    : undefined;
+  const exportedDay = (() => {
+    const raw = preview?.exportedAt?.trim();
+    if (!raw) return undefined;
+    if (isValidDateString(raw)) return raw;
+    const parsed = new Date(raw);
+    return Number.isNaN(parsed.getTime()) ? undefined : formatLocalDate(parsed);
+  })();
 
   return (
     <AnimatedModalShell

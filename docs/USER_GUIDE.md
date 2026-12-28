@@ -20,7 +20,7 @@
 ### 3. Backups & Moving to Another Device
 - **Save a backup:** Go to **Settings → Your data → Download backup** (or **Export backup** on phones/tablets) to save a `.json` file.
 - **Restore a backup:** Go to **Settings → Your data → Import backup**, choose your `.json` file (or paste its JSON text), review the preview count and currency, and tap **Restore**. Every restore supports one-tap **Undo**.
-- **Privacy:** Open **Settings → About Subtrak → Privacy** (or `/privacy`) anytime to see exactly what is stored.
+- **Privacy:** Open **Settings → Privacy** (or `/privacy`) anytime to see exactly what is stored.
 
 ### 4. Plans (Free, Plus, Pro)
 - **Free:** Up to 3 active subscriptions, calendar, trial warnings, cancel steps, and `.json` backup/restore.

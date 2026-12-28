@@ -31,9 +31,6 @@ html, body, #root {
   html, body, #root {
     background-color: #000000;
   }
-  *:focus-visible {
-    outline-color: #30D158;
-  }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   [data-frosted][data-theme="light"] {
@@ -89,6 +86,17 @@ p {
   outline: 2px solid #248A3D;
   outline-offset: 2px;
   border-radius: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  *:focus-visible {
+    outline-color: #30D158;
+  }
+}
+html[data-theme="dark"] *:focus-visible {
+  outline-color: #30D158;
+}
+html[data-theme="light"] *:focus-visible {
+  outline-color: #248A3D;
 }
 [role="button"], button, a {
   transition: background-color 140ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease-out, opacity 140ms ease-out, box-shadow 140ms ease-out;

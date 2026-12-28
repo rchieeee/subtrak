@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useMemo } from 'react';
 import {
   Platform,
   useColorScheme,
@@ -238,6 +238,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     hydrated &&
     (themePreference === 'dark' ||
       (themePreference === 'system' && systemScheme === 'dark'));
+
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+    }
+  }, [isDark]);
 
   const value = useMemo(
     () => ({

@@ -124,12 +124,12 @@ export function PeekingTrak({
   }, [alive, rise, pawsIn]);
 
   // The bubble answers a new message with a small pop from Trak's side.
-  const firstMessage = useRef(true);
+  // Track the last message so returning from a hidden tab never re-pops unchanged copy.
+  const lastBubbleKey = useRef(`${pillText}\0${message}`);
   useEffect(() => {
-    if (firstMessage.current) {
-      firstMessage.current = false;
-      return;
-    }
+    const key = `${pillText}\0${message}`;
+    if (key === lastBubbleKey.current) return;
+    lastBubbleKey.current = key;
     if (!alive) return;
     bubble.set(0);
     bubble.set(withSpring(1, SPRING.settle));

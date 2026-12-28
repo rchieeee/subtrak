@@ -68,6 +68,16 @@ export function serializeBackup(input: {
   return JSON.stringify(payload, null, 2);
 }
 
+function parseStrictNumber(raw: unknown): number {
+  if (typeof raw === 'number') return raw;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return Number.NaN;
+    return Number(trimmed);
+  }
+  return Number.NaN;
+}
+
 function sanitizeSubscription(
   raw: unknown,
   idx: number,
@@ -80,7 +90,7 @@ function sanitizeSubscription(
   const obj = raw as Record<string, unknown>;
 
   const name = typeof obj.name === 'string' ? obj.name.trim().slice(0, 120) : '';
-  const amount = typeof obj.amount === 'number' ? obj.amount : Number(obj.amount);
+  const amount = parseStrictNumber(obj.amount);
   if (!name || !Number.isFinite(amount) || amount < 0) return null;
 
   const currency: CurrencyCode = isCurrencyCode(obj.currency) ? obj.currency : fallbackCurrency;
@@ -88,8 +98,7 @@ function sanitizeSubscription(
     typeof obj.cycleUnit === 'string' && VALID_CYCLE_UNITS.has(obj.cycleUnit as BillingCycleUnit)
       ? (obj.cycleUnit as BillingCycleUnit)
       : 'month';
-  const rawCycleCount =
-    typeof obj.cycleCount === 'number' ? obj.cycleCount : Number(obj.cycleCount);
+  const rawCycleCount = parseStrictNumber(obj.cycleCount);
   const cycleCount =
     Number.isFinite(rawCycleCount) && rawCycleCount >= 1 ? Math.min(365, Math.floor(rawCycleCount)) : 1;
 
@@ -128,10 +137,7 @@ function sanitizeSubscription(
       ? obj.paymentMethod.trim().slice(0, 60)
       : 'Visa';
 
-  const rawReminder =
-    typeof obj.reminderDaysBefore === 'number'
-      ? obj.reminderDaysBefore
-      : Number(obj.reminderDaysBefore);
+  const rawReminder = parseStrictNumber(obj.reminderDaysBefore);
   const reminderDaysBefore =
     Number.isFinite(rawReminder) && rawReminder >= 0 ? Math.min(30, Math.round(rawReminder)) : 3;
 
@@ -165,7 +171,7 @@ function sanitizeSubscription(
         .map((entry, pIdx): PriceHistoryEntry | null => {
           if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
           const e = entry as Record<string, unknown>;
-          const eAmt = typeof e.amount === 'number' ? e.amount : Number(e.amount);
+          const eAmt = parseStrictNumber(e.amount);
           if (!Number.isFinite(eAmt) || eAmt < 0) return null;
           return {
             id: typeof e.id === 'string' && e.id.trim() ? e.id.trim().slice(0, 80) : makeBackupId('ph', pIdx),

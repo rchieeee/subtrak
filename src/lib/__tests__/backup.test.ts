@@ -114,4 +114,26 @@ describe('JSON backup serialize & parse', () => {
     expect(sub.nextBillingDate).toBe('2026-12-29');
     expect(sub.cancelUrl).toBeUndefined();
   });
+
+  it('rejects null, empty, and boolean amounts instead of coercing them to 0', () => {
+    const raw = JSON.stringify({
+      app: 'Subtrak',
+      subscriptions: [
+        { name: 'NullAmt', amount: null, reminderDaysBefore: null },
+        { name: 'EmptyAmt', amount: '' },
+        { name: 'SpaceAmt', amount: '   ' },
+        { name: 'BoolAmt', amount: false },
+        { name: 'ValidFree', amount: 0, reminderDaysBefore: null },
+      ],
+    });
+    const parsed = parseBackupJson(raw, 'USD', '2026-12-29');
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.backup.subscriptions).toHaveLength(1);
+    expect(parsed.backup.skippedCount).toBe(4);
+    expect(parsed.backup.subscriptions[0].name).toBe('ValidFree');
+    expect(parsed.backup.subscriptions[0].amount).toBe(0);
+    // null reminderDaysBefore falls back to default 3 rather than coercing to 0
+    expect(parsed.backup.subscriptions[0].reminderDaysBefore).toBe(3);
+  });
 });

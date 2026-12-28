@@ -361,6 +361,9 @@ try {
       audTab && card && audTab.getBoundingClientRect().right <= card.getBoundingClientRect().right + 1
     );
     const controls = () => Array.from(document.querySelectorAll('[role="checkbox"], [role="button"], button'));
+    const phpTab = currencyTabs.find((el) => el.innerText.trim() === 'PHP');
+    if (phpTab) phpTab.click();
+    await new Promise((r) => setTimeout(r, 200));
     const yt = controls().find((b) => b.innerText.includes('YouTube Premium'));
     if (yt) yt.click();
     await new Promise((r) => setTimeout(r, 200));
@@ -371,7 +374,9 @@ try {
     const commitBtn = controls().find((b) => /Start tracking 3 plans/i.test(b.innerText));
     if (commitBtn) commitBtn.click();
     await new Promise((r) => setTimeout(r, 450));
-    const afterCommit = JSON.parse(localStorage.getItem('subtrak-storage-v1') || '{}')?.state?.subscriptions?.length || 0;
+    const committedState = JSON.parse(localStorage.getItem('subtrak-storage-v1') || '{}')?.state;
+    const afterCommit = committedState?.subscriptions?.length || 0;
+    const savedInPhp = (committedState?.subscriptions || []).every((s) => s.currency === 'PHP');
     const undoBtn = controls().find((b) => b.innerText.trim() === 'Undo');
     if (undoBtn) undoBtn.click();
     await new Promise((r) => setTimeout(r, 450));
@@ -383,6 +388,7 @@ try {
       audFits,
       capToast,
       afterCommit,
+      savedInPhp,
       afterUndo,
     };
   })()`);
@@ -394,23 +400,39 @@ try {
       onboardingCheck.audFits &&
       onboardingCheck.capToast &&
       onboardingCheck.afterCommit === 3 &&
+      onboardingCheck.savedInPhp &&
       onboardingCheck.afterUndo === 0,
     onboardingCheck
   );
 
-  // ── 3. Adversarial Form Validation, Unicode/Emoji, XSS safety, Double-Submit & Deep-Link Edit ──
+  // ── 3. Adversarial Form Validation, Stale Template Reset, Free Cap No-Deadlock, Unicode/XSS, Double-Submit & Deep-Link Edit ──
   await setViewport(393, 852, true);
   await navigate('/app/add', 1000);
   layouts.push(await checkLayout('add-pick-393-light'));
   await shot('393-light-add');
 
-  await evalJs(`(() => {
-    const custom = Array.from(document.querySelectorAll('[role="button"], button')).find(
-      (b) => b.innerText.includes('Create custom subscription')
-    );
+  // Tap a template (Netflix), go back to Templates, then tap Create custom -> must clear stale fields
+  const customReset = await evalJs(`(async () => {
+    const btns = () => Array.from(document.querySelectorAll('[role="button"], button'));
+    const nf = btns().find((b) => b.innerText.includes('Netflix'));
+    if (nf) nf.click();
+    await new Promise((r) => setTimeout(r, 250));
+    const back = btns().find((b) => b.innerText.includes('Templates'));
+    if (back) back.click();
+    await new Promise((r) => setTimeout(r, 250));
+    const custom = btns().find((b) => b.innerText.includes('Create custom subscription'));
     if (custom) custom.click();
+    await new Promise((r) => setTimeout(r, 250));
+    return {
+      nameAfterReset: document.querySelector('input[placeholder*="Netflix"]')?.value ?? null,
+      amtAfterReset: document.querySelector('input[placeholder="15.49"]')?.value ?? null,
+    };
   })()`);
-  await wait(350);
+  record(
+    'add-custom-resets-stale-template-fields',
+    customReset.nameAfterReset === '' && customReset.amtAfterReset === '',
+    customReset
+  );
 
   // Empty & spaces-only name + invalid amount
   await setInputValue('input[placeholder*="Netflix"]', '   ');
@@ -639,18 +661,78 @@ try {
     glassFallback
   );
 
-  // Reset media and test keyboard Tab traversal
-  await setMedia([{ name: 'prefers-color-scheme', value: 'light' }]);
+  // Reset media and test keyboard Tab traversal + dark-mode high-contrast focus ring (#30D158)
+  await setMedia([{ name: 'prefers-color-scheme', value: 'dark' }]);
+  await wait(200);
   for (let i = 0; i < 6; i++) {
     await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
     await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
   }
-  const focusReach = await evalJs(`({
-    tag: document.activeElement?.tagName,
-    role: document.activeElement?.getAttribute?.('role'),
-    notBody: document.activeElement !== document.body,
-  })`);
-  record('keyboard-tab-traversal', focusReach.notBody, focusReach);
+  const focusReach = await evalJs(`(() => {
+    const el = document.activeElement;
+    return {
+      tag: el?.tagName,
+      role: el?.getAttribute?.('role'),
+      notBody: el !== document.body,
+      docTheme: document.documentElement.dataset.theme,
+      outlineColor: el ? getComputedStyle(el).outlineColor : null,
+    };
+  })()`);
+  record(
+    'keyboard-tab-traversal-and-dark-focus-contrast',
+    focusReach.notBody &&
+      focusReach.docTheme === 'dark' &&
+      focusReach.outlineColor === 'rgb(48, 209, 88)',
+    focusReach
+  );
+
+  // Verify Save button on /app/add never deadlocks after Free 3-active limit opens PlansSheet
+  await evalJs(`(() => {
+    const raw = JSON.parse(localStorage.getItem('subtrak-storage-v1') || '{"state":{},"version":0}');
+    const subs = raw.state.subscriptions || [];
+    raw.state.subscriptions = subs.map((s) => ({ ...s, status: 'active' }));
+    localStorage.setItem('subtrak-storage-v1', JSON.stringify(raw));
+  })()`);
+  await setMedia([{ name: 'prefers-color-scheme', value: 'light' }]);
+  await navigate('/app/add', 950);
+  const saveNoDeadlock = await evalJs(`(async () => {
+    const btns = () => Array.from(document.querySelectorAll('[role="button"], button'));
+    const custom = btns().find((b) => b.innerText.includes('Create custom subscription'));
+    if (custom) custom.click();
+    await new Promise((r) => setTimeout(r, 250));
+    const setIn = (sel, v) => {
+      const el = document.querySelector(sel);
+      if (!el) return;
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(el, v);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    setIn('input[placeholder*="Netflix"]', 'Fourth Plan');
+    setIn('input[placeholder="15.49"]', '9.99');
+    await new Promise((r) => setTimeout(r, 150));
+    const save = () => btns().find((b) => b.innerText.trim() === 'Save');
+    save()?.click();
+    await new Promise((r) => setTimeout(r, 350));
+    const firstSheetOpened = document.body.innerText.includes('Free plan tracks up to 3') || document.body.innerText.includes('The free plan tracks up to 3');
+    const closeBtn = btns().find((b) => /^Done$/i.test(b.innerText.trim()) || /Close/i.test(b.getAttribute('aria-label') || ''));
+    closeBtn?.click();
+    await new Promise((r) => setTimeout(r, 350));
+    save()?.click();
+    await new Promise((r) => setTimeout(r, 350));
+    const secondSheetOpened = document.body.innerText.includes('Free plan tracks up to 3') || document.body.innerText.includes('The free plan tracks up to 3');
+    return { firstSheetOpened, secondSheetOpened };
+  })()`);
+  record(
+    'add-save-no-deadlock-after-free-limit',
+    saveNoDeadlock.firstSheetOpened && saveNoDeadlock.secondSheetOpened,
+    saveNoDeadlock
+  );
+  // Restore back to 2 active + 1 cancelled for remaining checks
+  await evalJs(`(() => {
+    const raw = JSON.parse(localStorage.getItem('subtrak-storage-v1') || '{"state":{},"version":0}');
+    if (raw.state.subscriptions?.[2]) raw.state.subscriptions[2].status = 'cancelled';
+    localStorage.setItem('subtrak-storage-v1', JSON.stringify(raw));
+  })()`);
+  await navigate('/app', 900);
 
   // ── 6. 200% Text/Page Zoom Reflow Check ──
   await evalJs(`document.documentElement.style.zoom = '2'`);
