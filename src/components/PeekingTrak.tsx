@@ -30,7 +30,7 @@ import { MOOD_POSES, PEEK_FACE, originOf } from './trak/geometry';
 import { EASE_OUT, GRAVITY, POP, SPRING, bob, floatUp } from './trak/motion';
 import { OUTLINE, trakPalette, type TrakPalette } from './trak/palette';
 import { DECORATIVE, TrakHead } from './trak/TrakHead';
-import { usePointerGaze, useTrakLife } from './trak/useTrakLife';
+import { useAppActive, usePointerGaze, useTrakLife } from './trak/useTrakLife';
 
 export type PeekingMood = 'chill' | 'calm' | 'curious' | 'alert' | 'celebrate';
 export type PeekingTone = 'neutral' | 'accent' | 'warning';
@@ -70,7 +70,8 @@ export function PeekingTrak({
 }: PeekingTrakProps) {
   const { colors, isDark } = useTheme();
   const reducedMotion = useReducedMotion();
-  const alive = !reducedMotion;
+  const appActive = useAppActive();
+  const alive = !reducedMotion && appActive;
   const palette = trakPalette(isDark, colors.textMuted);
 
   const [happy, setHappy] = useState(false);
@@ -97,9 +98,10 @@ export function PeekingTrak({
   const pawWidth = headWidth;
   const pawHeight = Math.round((pawWidth * PAW_BOX.h) / PAW_BOX.w);
 
-  // Rising into view: starts tucked behind the card.
+  // Rising into view: starts tucked behind the card once on arrival.
   const rise = useSharedValue(alive ? headHeight * 0.62 : 0);
   const pawsIn = useSharedValue(alive ? 0 : 1);
+  const hasEnteredRef = useRef(!alive);
   const hop = useSharedValue(0);
   const sx = useSharedValue(1);
   const sy = useSharedValue(1);
@@ -110,7 +112,9 @@ export function PeekingTrak({
     if (!alive) {
       rise.set(0);
       pawsIn.set(1);
-    } else {
+      hasEnteredRef.current = true;
+    } else if (!hasEnteredRef.current) {
+      hasEnteredRef.current = true;
       rise.set(withDelay(140, withSpring(0, SPRING.peek)));
       pawsIn.set(withDelay(330, withSpring(1, SPRING.settle)));
     }

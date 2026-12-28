@@ -286,7 +286,9 @@ band with a charm (orange when alert). Colors come from `components/trak/palette
 - No ease-in on anything you start; gravity easing only for falling.
 - One haptic per event, on the moment that matters (landing, not take-off).
 - Reduce Motion turns every loop and reaction off; he still changes face. Traks
-  under 30px stay still.
+  under 30px stay still. Ambient timers and loops also pause automatically when
+  the browser tab is hidden (`visibilitychange`) or the mobile app is
+  backgrounded (`AppState`).
 - Check both themes and keep 60fps: the landing page and Overview hold 0 frames
   over 25ms after load in Chrome.
 

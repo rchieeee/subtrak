@@ -32,7 +32,7 @@ import {
 import { BREATHE, EASE_OUT, GRAVITY, POP, SPRING, bob, floatUp, swing } from './trak/motion';
 import { OUTLINE, trakPalette, type TrakPalette } from './trak/palette';
 import { DECORATIVE, TrakHead } from './trak/TrakHead';
-import { usePointerGaze, useTrakLife } from './trak/useTrakLife';
+import { useAppActive, usePointerGaze, useTrakLife } from './trak/useTrakLife';
 
 export type MascotMood = TrakMood;
 
@@ -79,7 +79,8 @@ export function SubtrakMascot({
 }: SubtrakMascotProps) {
   const { colors, isDark } = useTheme();
   const reducedMotion = useReducedMotion();
-  const alive = (idle ?? size >= 30) && !reducedMotion;
+  const appActive = useAppActive();
+  const alive = (idle ?? size >= 30) && !reducedMotion && appActive;
   const palette = trakPalette(isDark, colors.textMuted);
 
   const [happy, setHappy] = useState(false);

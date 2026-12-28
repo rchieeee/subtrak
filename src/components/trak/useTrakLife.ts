@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, type RefObject } from 'react';
-import { Platform } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { AppState, Platform } from 'react-native';
 import {
   cancelAnimation,
   useSharedValue,
@@ -9,7 +9,39 @@ import {
   type SharedValue,
 } from 'react-native-reanimated';
 import { GLANCES, gazeToward, type Point } from './geometry';
+import { isAppForeground } from './lifecycle';
 import { EASE_OUT, SPRING, saccadeMs } from './motion';
+
+/**
+ * True while the browser tab is visible (web) or the app is in the foreground
+ * (iOS/Android). Used to pause Trak's ambient timers and animations off-screen.
+ */
+export function useAppActive(): boolean {
+  const [active, setActive] = useState<boolean>(() => {
+    if (Platform.OS === 'web') {
+      const vis = typeof document !== 'undefined' ? document.visibilityState : 'visible';
+      return isAppForeground('web', vis);
+    }
+    return isAppForeground(Platform.OS, undefined, AppState.currentState);
+  });
+
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      if (typeof document === 'undefined') return;
+      const sync = () => setActive(isAppForeground('web', document.visibilityState));
+      sync();
+      document.addEventListener('visibilitychange', sync);
+      return () => document.removeEventListener('visibilitychange', sync);
+    }
+
+    const sub = AppState.addEventListener('change', (next) => {
+      setActive(isAppForeground(Platform.OS, undefined, next));
+    });
+    return () => sub.remove();
+  }, []);
+
+  return active;
+}
 
 /** Trak's resting pose for the current mood. */
 export interface TrakRest {
