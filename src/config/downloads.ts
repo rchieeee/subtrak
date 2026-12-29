@@ -19,7 +19,7 @@ export interface DownloadConfig {
 
 export const DOWNLOAD_CONFIG: DownloadConfig = {
   version: '1.0.0',
-  androidApkUrl: '',
+  androidApkUrl: 'https://github.com/rchieeee/subtrak/releases/latest/download/subtrak.apk',
   androidReleasesPageUrl: 'https://github.com/rchieeee/subtrak/releases',
   iosAppStoreUrl: '',
 };

@@ -300,7 +300,9 @@ try {
     const androidTab = btns().find((b) => b.getAttribute('role') === 'tab' && b.innerText.trim() === 'Android');
     if (androidTab) androidTab.click();
     await new Promise((r) => setTimeout(r, 200));
-    const androidHasBillingMention = document.body.innerText.includes('Open billing page');
+    const androidHasBillingMention =
+      document.body.innerText.includes('Open billing page') &&
+      document.body.innerText.includes('Download Android APK');
     const doneBtn = btns().find((b) => b.innerText.trim() === 'Done');
     if (doneBtn) doneBtn.click();
     await new Promise((r) => setTimeout(r, 350));
