@@ -191,3 +191,97 @@ describe('calling the server', () => {
     expect((error as BackendError).status).toBe(0);
   });
 });
+
+describe('owner admin RPCs', () => {
+  it('loads overview, approves/rejects payments, and updates prices via authenticated RPCs', async () => {
+    const server = fakeServer({
+      '/rest/v1/rpc/admin_overview': () => [
+        200,
+        {
+          payments: [],
+          accounts: [],
+          settings: {
+            plus_monthly: 49,
+            pro_monthly: 99,
+            offer_percent: 0,
+            offer_starts: null,
+            offer_ends: null,
+            time_zone: 'Asia/Manila',
+            updated_at: '2026-12-29T00:00:00Z',
+          },
+        },
+      ],
+      '/rest/v1/rpc/admin_decide_payment': () => [
+        200,
+        {
+          id: 'p1',
+          plan: 'plus',
+          amount: 49,
+          reference: '123456',
+          status: 'rejected',
+          createdAt: '2026-12-29T00:00:00Z',
+          decidedAt: '2026-12-29T01:00:00Z',
+          reason: 'Not in GCash',
+          validUntil: null,
+        },
+      ],
+      '/rest/v1/rpc/admin_set_prices': () => [
+        200,
+        {
+          plus_monthly: 49,
+          pro_monthly: 99,
+          offer_percent: 40,
+          offer_starts: '2027-01-01',
+          offer_ends: '2027-01-15',
+          time_zone: 'Asia/Manila',
+          updated_at: '2026-12-29T01:00:00Z',
+        },
+      ],
+    });
+    const backend = createSupabaseBackend(
+      { url: URL, publishableKey: KEY },
+      { fetchImpl: server.fetchImpl, now: () => NOW }
+    );
+
+    const overview = await backend.getAdminOverview(fresh());
+    expect(overview.settings?.plus_monthly).toBe(49);
+
+    const decided = await backend.decidePayment(fresh(), 'p1', 'reject', 'Not in GCash');
+    expect(decided.status).toBe('rejected');
+    expect(server.calls[1].body).toEqual({
+      p_id: 'p1',
+      p_decision: 'reject',
+      p_reason: 'Not in GCash',
+    });
+
+    const settings = await backend.setAdminPrices(fresh(), {
+      plusMonthly: 49,
+      proMonthly: 99,
+      offerPercent: 40,
+      offerStarts: '2027-01-01',
+      offerEnds: '2027-01-15',
+    });
+    expect(settings.offer_percent).toBe(40);
+    expect(server.calls[2].body).toEqual({
+      p_plus: 49,
+      p_pro: 99,
+      p_offer_percent: 40,
+      p_offer_starts: '2027-01-01',
+      p_offer_ends: '2027-01-15',
+    });
+  });
+
+  it('surfaces 403 when a non-owner tries to call admin_overview', async () => {
+    const server = fakeServer({
+      '/rest/v1/rpc/admin_overview': () => [403, { code: 'PT403', message: 'Only the owner can see this.' }],
+    });
+    const backend = createSupabaseBackend(
+      { url: URL, publishableKey: KEY },
+      { fetchImpl: server.fetchImpl, now: () => NOW }
+    );
+    await expect(backend.getAdminOverview(fresh())).rejects.toMatchObject({
+      status: 403,
+      message: 'Only the owner can see this.',
+    });
+  });
+});

@@ -23,10 +23,10 @@ const CONFIG: PaymentConfig = {
 
 describe('what is on sale', () => {
   it('needs a price, a receipt channel and a public key', () => {
-    expect(isPlanOnSale(CONFIG, 'plus')).toBe(true);
-    expect(isPlanOnSale({ ...CONFIG, monthlyPrice: { plus: 0, pro: 99 } }, 'plus')).toBe(false);
-    expect(isAnyPlanOnSale({ ...CONFIG, receiptUrl: ' ' })).toBe(false);
-    expect(isAnyPlanOnSale({ ...CONFIG, licensePublicKey: '' })).toBe(false);
+    expect(isPlanOnSale(CONFIG, 'plus', false)).toBe(true);
+    expect(isPlanOnSale({ ...CONFIG, monthlyPrice: { plus: 0, pro: 99 } }, 'plus', false)).toBe(false);
+    expect(isAnyPlanOnSale({ ...CONFIG, receiptUrl: ' ' }, false)).toBe(false);
+    expect(isAnyPlanOnSale({ ...CONFIG, licensePublicKey: '' }, false)).toBe(false);
     // With accounts on, buyers send the reference number in the app instead of a receipt link.
     expect(isAnyPlanOnSale({ ...CONFIG, receiptUrl: '' }, true)).toBe(true);
     expect(isAnyPlanOnSale({ ...CONFIG, receiptUrl: '', licensePublicKey: '' }, true)).toBe(false);

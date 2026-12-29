@@ -37,5 +37,5 @@ export const BACKEND_CONFIG: BackendConfig = {
     // Publishable by design: it only reaches what setup.sql opens up.
     publishableKey: 'sb_publishable_wsBiffcjLlVJaqTtFHJCOg_gji8ucWc',
   },
-  publicSignIn: false,
+  publicSignIn: true,
 };

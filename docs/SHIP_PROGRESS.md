@@ -43,7 +43,7 @@
 
 | ID | Screen / Modal | Status | Evidence / Notes |
 | --- | --- | --- | --- |
-| `S-01` | Landing (`/`) | Verified | Owner hero copy intact, `aria-checked`, PHP conversion & 3-plan cap, Privacy link, LCP `68–76ms`, CLS `0`. Shared pet count blocked on live Supabase `setup.sql` re-run. |
+| `S-01` | Landing (`/`) | Verified | Owner hero copy intact, `aria-checked`, PHP conversion & 3-plan cap, Privacy link, LCP `68–76ms`, CLS `0`. Live Supabase `pet_trak` returns `200` (`hzqkfojridutynwggwhz`). |
 | `S-02` | Privacy (`/privacy`) | Verified | Responsive `320px`–`1280px` light/dark, linked from Landing, Settings, Account, precached in `sw.js` (`subtrak-v2`). |
 | `S-03` | First-Run Onboarding (`/app`, empty) | Verified | Glass-on-glass floating dock removed; all 7 currencies fit unclipped at `360px`; saves in selected `homeCurrency`; 3-plan cap + Undo verified. |
 | `S-04` | Overview (`/app`, populated) | Verified | PeekingTrak + CycleArcCard + Coming up + By category (accessible rows) verified `393px`–`1920px` light/dark; borderless desktop active tab pill. |
@@ -53,7 +53,8 @@
 | `S-08` | Add / Edit Subscription (`/app/add`) | Verified | Centered header, borderless capsule chips, 16px search/repeat inputs, template rows labeled, custom resets stale template, double-submit guarded without Free-limit deadlock, deep-link edit verified. |
 | `S-09` | Subscription Detail (`/app/detail`) | Verified | Summary card, `.ics` reminder card, Worth-It check-in (currency-aware & undefined-safe), Cancel assist, Price history, Mark as cancelled + Undo verified. |
 | `S-10` | Away Mode (`/app/away`) | Verified | Pro gate + `DateField` range + upcoming charge list verified in tests & screenshots. |
-| `S-11` | Account (`/app/account`) | Verified | Platform-accurate backup fallback copy. Live Supabase OTP sign-in blocked on owner SMTP setup (`publicSignIn: false`). |
+| `S-11` | Account (`/app/account`) | Verified | Platform-accurate backup fallback copy, 6-digit Supabase OTP sign-in enabled (`publicSignIn: true`), and conditional **Owner dashboard** shortcut for verified Supabase owners. |
+| `S-11b` | Mobile Owner Dashboard (`/app/admin`) | Verified | Phone-first Owner Dashboard (`https://getsubtrak.vercel.app/app/admin`) backed strictly by Postgres `private.is_admin()` RPCs (`admin_overview`, `admin_decide_payment`, `admin_set_prices`): KPI summary, pending GCash payments with copyable ref & reject reason sheet, buyers/history search & filters, and live Supabase price sync. |
 | `S-12` | Not Found (`/+not-found`) | Verified | `Open Subtrak` CTA, 15pt body copy, tabular `404`, Confused Trak verified light/dark. |
 | `M-01` | `PlansSheet` | Verified | Radio selection, server quote hook, QR Ph step, order code, license key input. |
 | `M-02` | `ImportBackupSheet` | Verified | Strict numeric validation, local date formatting, file picker + paste fallback, preview, restore + Undo verified E2E & unit tests. |
@@ -69,8 +70,8 @@
 | `F-07` | Trak Mascot Lifecycle & Sounds | Verified | Pauses on hidden tab/background (`lifecycle.test.ts`), unchanged bubble won't re-pop on tab return; `sounds.test.mjs` passes. |
 | `F-08` | PWA Service Worker & Security Headers | Verified | `sw.js` (`subtrak-v2`) precaches `/privacy` and always returns valid `Response` on miss; `vercel.json` sets security headers. |
 | `F-09`–`F-10` | Docs (`README.md`, `USER_GUIDE.md`, `.env.example`) & E2E Suite | Verified | Clean-clone test passed all commands from scratch. |
-| `F-11`, `E-11`–`E-21` | Local Admin & Practice Server (`npm run admin`) | Verified | 14 script suites / 57 tests pass (`npm run test:scripts`). |
-| `DB-01`–`DB-06`, `E-01`–`E-10`, `I-01`–`I-02` | Live Supabase (`hzqkfojridutynwggwhz`) & GCash receipt link | Verified (PGlite SQL) / **Blocked** (Owner dashboard) | Owner must re-run `supabase/setup.sql`, insert `private.admins`, configure Gmail SMTP + OTP templates, sync prices via `npm run admin`, then flip `publicSignIn: true`. |
+| `F-11`, `E-11`–`E-21` | Local PC Admin & Practice Server (`npm run admin`) | Verified | Upgraded Apple HIG tabbed UI (KPI strip, copyable GCash ref, reject reason dialog, buyer/history/key filters, phone companion link); 14 script suites / 57 tests pass (`npm run test:scripts`). |
+| `DB-01`–`DB-06`, `E-01`–`E-10`, `I-01`–`I-02` | Live Supabase (`hzqkfojridutynwggwhz`) & GCash payments | Verified (PGlite + Live RPC probe) | Live `subtrak_health` `200`, `pet_trak(0)` `200`, unauthenticated `admin_overview`/`get_account` `401`, `publicSignIn: true` enabled. Owner completes 1-tap price sync at `/app/admin` or `npm run admin` after deploy. |
 | `I-03` | Expo SDK 58 Packages | Verified | `npx expo-doctor` **20/20 passed**. |
 | `I-04`, `I-05` | WebKit/Firefox & Physical iOS/Android | **Blocked** (Environment/Hardware) | Manual verification steps documented in `docs/FINAL_REPORT.md`. |
 

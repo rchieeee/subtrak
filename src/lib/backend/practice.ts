@@ -54,5 +54,14 @@ export function createPracticeBackend(baseUrl: string): Backend {
       call<PaymentRecord>('POST', '/payments', { token, body: payment }),
     getList: async (token) => (await call<{ list: SavedList | null }>('GET', '/list', { token })).list,
     putList: (token, list) => call<ListMeta>('PUT', '/list', { token, body: list }),
+    async getAdminOverview() {
+      throw new BackendError(403, 'Use npm run admin on this computer while in practice mode.');
+    },
+    async decidePayment() {
+      throw new BackendError(403, 'Use npm run admin on this computer while in practice mode.');
+    },
+    async setAdminPrices() {
+      throw new BackendError(403, 'Use npm run admin on this computer while in practice mode.');
+    },
   };
 }

@@ -26,20 +26,25 @@ npx expo start              # Scan the QR code with Expo Go (SDK 58)
 ```bash
 npm run typecheck           # TypeScript check (tsc --noEmit)
 npm run lint                # ESLint via Expo (expo lint)
-npm test                    # Unit tests (Jest — 21 suites)
+npm test                    # Unit tests (Jest — 22 suites)
 npm run test:scripts        # Admin server, Trak sounds, email & PGlite SQL tests (14 suites)
 npx expo-doctor             # Verify Expo SDK 58 package compatibility (20/20 checks)
 npm run build:web           # Export static production web app to dist/
 npm run test:e2e            # End-to-end Chrome CDP suite against dist/
 ```
 
-## Owner Tools (Local Computer Only)
+## Owner Tools (PC & Phone)
+
+- **Phone / Mobile Web:** Open `https://getsubtrak.vercel.app/app/admin` and sign in with your owner email (`private.admins` in Supabase) to approve/reject GCash payments, search buyers, and sync live server prices from your phone. Zero secrets ship in the app; Postgres enforces `private.is_admin()`.
+- **Local Computer Only:**
 
 ```bash
-npm run admin               # Owner admin UI & local practice server (127.0.0.1:4000)
+npm run admin               # Tabbed Owner admin UI & local practice server (127.0.0.1:4000)
 npm run license -- help     # Ed25519 offline license key CLI
 npm run sounds              # Re-synthesize Trak's WAV sound files from scripts/sounds/synth.mjs
 ```
+
+- **Production URL:** `https://getsubtrak.vercel.app`
 
 - **Supabase setup** (optional accounts, cloud sync, and shared Trak pet counter): follow [supabase/README.md](supabase/README.md).
 - **Design system & UI tokens**: see [DESIGN.md](DESIGN.md).

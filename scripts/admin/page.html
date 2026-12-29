@@ -10,38 +10,108 @@
   <script type="module" src="/page.js"></script>
 </head>
 <body>
-  <a class="skip" href="#payments">Skip to payments</a>
+  <a class="skip" href="#main-content">Skip to dashboard</a>
+
   <header class="top">
     <div class="wrap">
-      <h1>Subtrak admin</h1>
-      <p class="sub" id="today-line">On this computer only.</p>
-      <nav class="tabs" aria-label="Sections">
-        <a href="#payments">Payments</a>
-        <a href="#make">Make a key</a>
-        <a href="#keys">Keys</a>
-        <a href="#prices">Prices and offer</a>
-        <a href="#accounts">Accounts</a>
-        <a href="#trak">Trak’s sounds</a>
+      <div class="top-row">
+        <div class="top-title">
+          <div class="title-line">
+            <h1>Subtrak admin</h1>
+            <span class="status-pill" id="mode-pill">Loading…</span>
+          </div>
+          <p class="sub" id="today-line">On this computer only.</p>
+        </div>
+        <button type="button" class="btn small" id="refresh-btn" aria-label="Refresh data">Refresh</button>
+      </div>
+
+      <nav class="tabs" role="tablist" aria-label="Dashboard sections" id="main-tabs">
+        <button type="button" class="tab" role="tab" id="tab-payments" aria-controls="payments" aria-selected="true" data-tab="payments">
+          <span>Payments</span>
+          <span class="tab-count" id="badge-payments" hidden>0</span>
+        </button>
+        <button type="button" class="tab" role="tab" id="tab-make" aria-controls="make" aria-selected="false" tabindex="-1" data-tab="make">
+          <span>Make a key</span>
+        </button>
+        <button type="button" class="tab" role="tab" id="tab-keys" aria-controls="keys" aria-selected="false" tabindex="-1" data-tab="keys">
+          <span>Keys</span>
+          <span class="tab-count neutral" id="badge-keys" hidden>0</span>
+        </button>
+        <button type="button" class="tab" role="tab" id="tab-prices" aria-controls="prices" aria-selected="false" tabindex="-1" data-tab="prices">
+          <span>Prices &amp; offer</span>
+          <span class="tab-dot" id="dot-prices" hidden aria-label="Needs sync"></span>
+        </button>
+        <button type="button" class="tab" role="tab" id="tab-accounts" aria-controls="accounts" aria-selected="false" tabindex="-1" data-tab="accounts">
+          <span>Accounts</span>
+          <span class="tab-count neutral" id="badge-accounts" hidden>0</span>
+        </button>
+        <button type="button" class="tab" role="tab" id="tab-trak" aria-controls="trak" aria-selected="false" tabindex="-1" data-tab="trak">
+          <span>Trak’s sounds</span>
+        </button>
       </nav>
     </div>
   </header>
 
-  <main class="wrap">
+  <main class="wrap" id="main-content">
     <div id="alerts" aria-live="polite"></div>
 
-    <section id="payments" aria-labelledby="payments-h">
-      <h2 id="payments-h">Payments to check</h2>
-      <p class="hint" id="payments-hint"></p>
+    <div class="kpi-grid" aria-label="Summary">
+      <button type="button" class="kpi-card" id="kpi-pending-btn" data-jump="payments">
+        <span class="kpi-value" id="kpi-pending">0</span>
+        <span class="kpi-label">Waiting</span>
+      </button>
+      <button type="button" class="kpi-card" id="kpi-keys-btn" data-jump="keys">
+        <span class="kpi-value accent" id="kpi-keys">0</span>
+        <span class="kpi-label">Active keys</span>
+      </button>
+      <button type="button" class="kpi-card" id="kpi-buyers-btn" data-jump="accounts">
+        <span class="kpi-value accent" id="kpi-buyers">0</span>
+        <span class="kpi-label">Paid buyers</span>
+      </button>
+      <button type="button" class="kpi-card" id="kpi-prices-btn" data-jump="prices">
+        <span class="kpi-value" id="kpi-prices">—</span>
+        <span class="kpi-label">Server prices</span>
+      </button>
+    </div>
+
+    <!-- Panel 1: Payments -->
+    <section id="payments" class="panel" role="tabpanel" aria-labelledby="tab-payments">
+      <div class="section-head">
+        <h2 id="payments-h">Payments to check</h2>
+        <p class="hint" id="payments-hint"></p>
+      </div>
       <div class="card" id="pending-list"></div>
-      <details class="past">
-        <summary>Checked payments</summary>
-        <div class="card" id="past-list"></div>
-      </details>
+
+      <div class="sub-head">
+        <h3>Checked payments</h3>
+        <div class="filter-bar">
+          <input type="search" id="past-search" placeholder="Search email or GCash reference" aria-label="Search checked payments">
+          <div class="chips" id="past-filters" role="group" aria-label="Filter checked payments">
+            <button type="button" class="chip active" data-filter="all">All</button>
+            <button type="button" class="chip" data-filter="approved">Approved</button>
+            <button type="button" class="chip" data-filter="rejected">Rejected</button>
+          </div>
+        </div>
+      </div>
+      <div class="card" id="past-list"></div>
+
+      <div class="card companion-card">
+        <div class="item">
+          <div class="main">
+            <p class="title">Manage buyers from your phone</p>
+            <p class="meta">Open getsubtrak.vercel.app/app/admin on your phone and sign in with your owner email to approve GCash payments anywhere. Offline license keys stay on this computer.</p>
+          </div>
+          <button type="button" class="btn small" id="copy-phone-url-1">Copy link</button>
+        </div>
+      </div>
     </section>
 
-    <section id="make" aria-labelledby="make-h">
-      <h2 id="make-h">Make a key</h2>
-      <p class="hint">For buyers who sent their receipt by message. Each key lasts whole months and works through its last day.</p>
+    <!-- Panel 2: Make a key -->
+    <section id="make" class="panel" role="tabpanel" aria-labelledby="tab-make" hidden>
+      <div class="section-head">
+        <h2 id="make-h">Make a key</h2>
+        <p class="hint">For buyers who sent their receipt by message. Each key lasts whole months and works through its last day.</p>
+      </div>
       <form class="card form" id="key-form" novalidate>
         <div class="row">
           <span class="label" id="kind-label">Kind</span>
@@ -97,16 +167,30 @@
       </div>
     </section>
 
-    <section id="keys" aria-labelledby="keys-h">
-      <h2 id="keys-h">Keys you’ve made</h2>
-      <p class="hint" id="sales-hint"></p>
-      <input type="search" id="sales-search" placeholder="Search by note or serial" aria-label="Search keys">
+    <!-- Panel 3: Keys -->
+    <section id="keys" class="panel" role="tabpanel" aria-labelledby="tab-keys" hidden>
+      <div class="section-head">
+        <h2 id="keys-h">Keys you’ve made</h2>
+        <p class="hint" id="sales-hint"></p>
+      </div>
+      <div class="filter-bar">
+        <input type="search" id="sales-search" placeholder="Search by note or serial" aria-label="Search keys">
+        <div class="chips" id="sales-filters" role="group" aria-label="Filter keys">
+          <button type="button" class="chip active" data-filter="all">All</button>
+          <button type="button" class="chip" data-filter="works">Active</button>
+          <button type="button" class="chip" data-filter="ended">Ended</button>
+          <button type="button" class="chip" data-filter="off">Turned off</button>
+        </div>
+      </div>
       <div class="card" id="sales-list"></div>
     </section>
 
-    <section id="prices" aria-labelledby="prices-h">
-      <h2 id="prices-h">Prices and offer</h2>
-      <p class="hint" id="config-hint"></p>
+    <!-- Panel 4: Prices & offer -->
+    <section id="prices" class="panel" role="tabpanel" aria-labelledby="tab-prices" hidden>
+      <div class="section-head">
+        <h2 id="prices-h">Prices and offer</h2>
+        <p class="hint" id="config-hint"></p>
+      </div>
       <form class="card form" id="config-form" novalidate>
         <p class="group">Monthly prices</p>
         <div class="row">
@@ -171,10 +255,15 @@
       <ul class="checklist card" id="checklist"></ul>
     </section>
 
-    <section id="accounts" aria-labelledby="accounts-h">
-      <h2 id="accounts-h">Accounts</h2>
-      <p class="hint" id="accounts-hint"></p>
+    <!-- Panel 5: Accounts -->
+    <section id="accounts" class="panel" role="tabpanel" aria-labelledby="tab-accounts" hidden>
+      <div class="section-head">
+        <h2 id="accounts-h">Accounts</h2>
+        <p class="hint" id="accounts-hint"></p>
+      </div>
+
       <form class="card form" id="owner-form" novalidate hidden>
+        <p class="group">Owner sign-in</p>
         <div class="row">
           <label class="label" for="owner-email">Your email</label>
           <input type="email" id="owner-email" maxlength="254" autocomplete="email" placeholder="The owner’s email">
@@ -189,6 +278,7 @@
         </div>
         <p class="error" id="owner-error" role="alert"></p>
       </form>
+
       <div class="card" id="owner-card" hidden>
         <div class="item">
           <div class="main">
@@ -198,21 +288,47 @@
           <button type="button" class="btn small" id="owner-signout">Sign out</button>
         </div>
       </div>
+
       <div id="codes-block">
         <h3>Sign-in codes</h3>
         <div class="card" id="codes-list"></div>
       </div>
-      <h3>People with an account</h3>
+
+      <div class="sub-head">
+        <h3>People with an account</h3>
+        <div class="filter-bar">
+          <input type="search" id="accounts-search" placeholder="Search by email" aria-label="Search accounts">
+          <div class="chips" id="accounts-filters" role="group" aria-label="Filter accounts">
+            <button type="button" class="chip active" data-filter="all">All</button>
+            <button type="button" class="chip" data-filter="paid">Paid</button>
+            <button type="button" class="chip" data-filter="free">Free</button>
+          </div>
+        </div>
+      </div>
       <div class="card" id="accounts-list"></div>
       <p class="hint">You see each account’s plan and when its list was saved, never what is in the list.</p>
+
+      <div class="card companion-card">
+        <div class="item">
+          <div class="main">
+            <p class="title">Phone admin link</p>
+            <p class="meta">Sign in with your owner email at https://getsubtrak.vercel.app/app/admin to check buyers from iPhone or Android.</p>
+          </div>
+          <button type="button" class="btn small" id="copy-phone-url-2">Copy link</button>
+        </div>
+      </div>
+
       <div class="actions" id="reset-row">
         <button type="button" class="btn danger" id="reset-btn">Clear practice data</button>
       </div>
     </section>
 
-    <section id="trak" aria-labelledby="trak-h">
-      <h2 id="trak-h">Trak’s sounds</h2>
-      <p class="hint" id="trak-hint">Listen to each voice, then pick one. The app uses it after you deploy.</p>
+    <!-- Panel 6: Trak's sounds -->
+    <section id="trak" class="panel" role="tabpanel" aria-labelledby="tab-trak" hidden>
+      <div class="section-head">
+        <h2 id="trak-h">Trak’s sounds</h2>
+        <p class="hint" id="trak-hint">Listen to each voice, then pick one. The app uses it after you deploy.</p>
+      </div>
       <div class="card" id="voice-list"></div>
       <div class="card">
         <div class="item">
@@ -236,6 +352,25 @@
       </div>
     </form>
   </dialog>
+
+  <dialog id="reject-dialog">
+    <form method="dialog" class="reject-form">
+      <p class="dialog-title" id="reject-title"></p>
+      <p class="dialog-body" id="reject-body"></p>
+      <div class="quick-reasons" id="reject-presets" role="group" aria-label="Common reasons">
+        <button type="button" class="reason-pill" data-reason="We couldn’t find this payment in GCash.">Not in GCash</button>
+        <button type="button" class="reason-pill" data-reason="The amount received doesn’t match the plan price.">Wrong amount</button>
+        <button type="button" class="reason-pill" data-reason="The reference number looks incomplete or invalid.">Bad reference</button>
+      </div>
+      <label class="vh" for="reject-reason">Reason shown to buyer</label>
+      <textarea id="reject-reason" rows="2" maxlength="140" placeholder="Message shown to the buyer"></textarea>
+      <div class="dialog-actions">
+        <button value="cancel" class="btn">Cancel</button>
+        <button value="ok" class="btn danger" id="reject-ok">Reject payment</button>
+      </div>
+    </form>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

@@ -42,7 +42,16 @@ export function onSessionRefreshed(listener: RefreshListener): void {
   refreshListener = listener;
 }
 
+/**
+ * True when Supabase settings are configured and valid, even before
+ * `publicSignIn` turns buyer accounts on for everyone. Used by `/app/admin`
+ * so the owner can test sign-in and manage buyers from a phone safely.
+ */
+export const OWNER_SUPABASE_READY: boolean =
+  BACKEND_CONFIG.mode === 'supabase' && SUPABASE_PROBLEM === null;
+
 let backend: Backend | null = null;
+let ownerBackend: Backend | null = null;
 
 export function getBackend(): Backend | null {
   if (!ACCOUNTS_ON) return null;
@@ -53,4 +62,19 @@ export function getBackend(): Backend | null {
         })
       : createPracticeBackend(BACKEND_CONFIG.practiceUrl);
   return backend;
+}
+
+/**
+ * Returns the Supabase backend for the owner dashboard (`/app/admin`), reusing
+ * the shared singleton when `ACCOUNTS_ON` is true so refresh tokens never diverge.
+ */
+export function getOwnerBackend(): Backend | null {
+  if (!OWNER_SUPABASE_READY) return null;
+  if (ACCOUNTS_ON && BACKEND_CONFIG.mode === 'supabase') {
+    return getBackend();
+  }
+  ownerBackend ??= createSupabaseBackend(BACKEND_CONFIG.supabase, {
+    onSessionRefreshed: (oldToken, newToken) => refreshListener?.(oldToken, newToken),
+  });
+  return ownerBackend;
 }

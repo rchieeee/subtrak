@@ -2,6 +2,9 @@
 import { formatPeso, getOfferPrice } from '/shared/pricing.js';
 import { parseOrderCode } from '/shared/orderCode.js';
 
+const PHONE_ADMIN_URL = 'https://getsubtrak.vercel.app/app/admin';
+const VALID_TABS = ['payments', 'make', 'keys', 'prices', 'accounts', 'trak'];
+
 /* ---------- Access token: from the address the terminal opened ---------- */
 
 const fromHash = /#t=([0-9a-f]{48})/.exec(location.hash)?.[1];
@@ -82,7 +85,7 @@ function toast(message) {
   el.textContent = message;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
 }
 
 async function copy(text, done) {
@@ -105,14 +108,211 @@ function confirmAction(title, body, okLabel) {
   });
 }
 
+function promptRejectReason(payment) {
+  const dialog = $('reject-dialog');
+  const reasonBox = $('reject-reason');
+  const presets = Array.from($('reject-presets').querySelectorAll('.reason-pill'));
+  $('reject-title').textContent = `Reject ${formatPeso(payment.amount)}?`;
+  $('reject-body').textContent = `${payment.email || 'Deleted account'} · Ref ${payment.reference}. Only reject after checking your GCash history.`;
+  reasonBox.value = presets[0]?.dataset.reason || 'We couldn’t find this payment in GCash.';
+  const syncPicked = () => {
+    for (const btn of presets) {
+      btn.classList.toggle('picked', btn.dataset.reason === reasonBox.value.trim());
+    }
+  };
+  syncPicked();
+  dialog.showModal();
+  return new Promise((resolve) => {
+    dialog.addEventListener(
+      'close',
+      () => {
+        if (dialog.returnValue === 'ok') {
+          resolve(reasonBox.value.trim() || 'We couldn’t find this payment in GCash.');
+        } else {
+          resolve(null);
+        }
+      },
+      { once: true }
+    );
+  });
+}
+
+$('reject-presets').addEventListener('click', (event) => {
+  const btn = event.target.closest('.reason-pill');
+  if (!btn) return;
+  $('reject-reason').value = btn.dataset.reason || '';
+  for (const pill of $('reject-presets').querySelectorAll('.reason-pill')) {
+    pill.classList.toggle('picked', pill === btn);
+  }
+});
+$('reject-reason').addEventListener('input', () => {
+  const current = $('reject-reason').value.trim();
+  for (const pill of $('reject-presets').querySelectorAll('.reason-pill')) {
+    pill.classList.toggle('picked', pill.dataset.reason === current);
+  }
+});
+
 function emptyRow(text) {
   return h('p', { class: 'empty' }, text);
 }
+
+/* ---------- Tabs ---------- */
+
+let activeTab = VALID_TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'payments';
+
+function setActiveTab(name, { focusTab = false, updateHash = true } = {}) {
+  if (!VALID_TABS.includes(name)) return;
+  activeTab = name;
+  for (const tab of $('main-tabs').querySelectorAll('[role="tab"]')) {
+    const selected = tab.dataset.tab === name;
+    tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+    tab.tabIndex = selected ? 0 : -1;
+    if (selected) {
+      if (focusTab) tab.focus();
+      tab.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    }
+  }
+  for (const id of VALID_TABS) {
+    $(id).hidden = id !== name;
+  }
+  if (updateHash && location.hash !== `#${name}`) {
+    history.replaceState(null, '', `#${name}`);
+  }
+}
+
+$('main-tabs').addEventListener('click', (event) => {
+  const tab = event.target.closest('[role="tab"]');
+  if (tab) setActiveTab(tab.dataset.tab);
+});
+
+$('main-tabs').addEventListener('keydown', (event) => {
+  const idx = VALID_TABS.indexOf(activeTab);
+  if (idx === -1) return;
+  let nextIdx = idx;
+  if (event.key === 'ArrowRight') nextIdx = (idx + 1) % VALID_TABS.length;
+  else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + VALID_TABS.length) % VALID_TABS.length;
+  else if (event.key === 'Home') nextIdx = 0;
+  else if (event.key === 'End') nextIdx = VALID_TABS.length - 1;
+  else return;
+  event.preventDefault();
+  setActiveTab(VALID_TABS[nextIdx], { focusTab: true });
+});
+
+for (const kpi of document.querySelectorAll('.kpi-card[data-jump]')) {
+  kpi.addEventListener('click', () => setActiveTab(kpi.dataset.jump));
+}
+
+window.addEventListener('hashchange', () => {
+  const target = location.hash.slice(1);
+  if (VALID_TABS.includes(target)) setActiveTab(target, { updateHash: false });
+});
+
+for (const id of ['copy-phone-url-1', 'copy-phone-url-2']) {
+  $(id)?.addEventListener('click', () => copy(PHONE_ADMIN_URL, 'Phone admin link copied'));
+}
+
+/* ---------- Filter state ---------- */
+
+let pastFilter = 'all';
+let salesFilter = 'all';
+let accountsFilter = 'all';
+
+function wireChips(groupId, onSelect) {
+  $(groupId).addEventListener('click', (event) => {
+    const btn = event.target.closest('.chip');
+    if (!btn) return;
+    for (const chip of $(groupId).querySelectorAll('.chip')) {
+      chip.classList.toggle('active', chip === btn);
+    }
+    onSelect(btn.dataset.filter);
+  });
+}
+
+wireChips('past-filters', (value) => {
+  pastFilter = value;
+  if (overview) renderPayments();
+});
+wireChips('sales-filters', (value) => {
+  salesFilter = value;
+  if (overview) renderSales();
+});
+wireChips('accounts-filters', (value) => {
+  accountsFilter = value;
+  if (overview) renderAccounts();
+});
+
+$('past-search').addEventListener('input', () => overview && renderPayments());
+$('sales-search').addEventListener('input', () => overview && renderSales());
+$('accounts-search').addEventListener('input', () => overview && renderAccounts());
 
 /* ---------- Rendering what the server knows ---------- */
 
 let overview = null;
 let configFilled = false;
+
+const isSupabase = () => overview.backend.kind === 'supabase';
+const canSeeAccounts = () => overview.backend.signedIn;
+
+function renderHeaderAndKpis() {
+  const pill = $('mode-pill');
+  if (isSupabase()) {
+    if (overview.backend.signedIn) {
+      pill.textContent = 'Supabase · Signed in';
+      pill.className = 'status-pill ok';
+    } else {
+      pill.textContent = 'Supabase · Sign in needed';
+      pill.className = 'status-pill warn';
+    }
+  } else {
+    pill.textContent = 'Practice server';
+    pill.className = 'status-pill';
+  }
+
+  const pendingCount = canSeeAccounts()
+    ? overview.backend.payments.filter((p) => p.status === 'pending').length
+    : 0;
+  const activeKeys = overview.sales.filter((s) => s.state === 'works').length;
+  const paidBuyers = canSeeAccounts()
+    ? overview.backend.accounts.filter((a) => Boolean(a.grant)).length
+    : 0;
+  const totalAccounts = canSeeAccounts() ? overview.backend.accounts.length : 0;
+
+  const kpiPending = $('kpi-pending');
+  kpiPending.textContent = canSeeAccounts() ? String(pendingCount) : '—';
+  kpiPending.className = `kpi-value${pendingCount > 0 ? ' warn' : ''}`;
+
+  $('kpi-keys').textContent = String(activeKeys);
+  $('kpi-buyers').textContent = canSeeAccounts() ? String(paidBuyers) : '—';
+
+  const kpiPrices = $('kpi-prices');
+  if (!isSupabase()) {
+    kpiPrices.textContent = 'Local';
+    kpiPrices.className = 'kpi-value';
+  } else if (!overview.backend.signedIn) {
+    kpiPrices.textContent = 'Sign in';
+    kpiPrices.className = 'kpi-value warn';
+  } else if (overview.backend.pricesMatch === false) {
+    kpiPrices.textContent = 'Out of sync';
+    kpiPrices.className = 'kpi-value warn';
+  } else {
+    kpiPrices.textContent = 'Synced';
+    kpiPrices.className = 'kpi-value accent';
+  }
+
+  const badgePayments = $('badge-payments');
+  badgePayments.hidden = pendingCount === 0;
+  badgePayments.textContent = String(pendingCount);
+
+  const badgeKeys = $('badge-keys');
+  badgeKeys.hidden = overview.sales.length === 0;
+  badgeKeys.textContent = String(overview.sales.length);
+
+  const badgeAccounts = $('badge-accounts');
+  badgeAccounts.hidden = !canSeeAccounts() || totalAccounts === 0;
+  badgeAccounts.textContent = String(totalAccounts);
+
+  $('dot-prices').hidden = !(overview.backend.signedIn && overview.backend.pricesMatch === false);
+}
 
 function renderAlerts() {
   const box = $('alerts');
@@ -120,98 +320,138 @@ function renderAlerts() {
   if (!overview.secret) {
     box.append(
       h('div', { class: 'alert warn' },
-        h('p', { class: 'title' }, 'No signing secret on this computer'),
-        h('p', { class: 'body' }, `Keys can’t be made until you run: npm run license -- init. It is kept in ${overview.licenseDir}.`))
+        h('div', { class: 'alert-text' },
+          h('p', { class: 'title' }, 'No signing secret on this computer'),
+          h('p', { class: 'body' }, `Keys can’t be made until you run: npm run license -- init. Kept in ${overview.licenseDir}.`)))
     );
   } else if (!overview.publicKeyMatches) {
     box.append(
       h('div', { class: 'alert bad' },
-        h('p', { class: 'title' }, 'The app has a different public key'),
-        h('p', { class: 'body' }, 'Keys made here won’t work in the app. Run npm run license -- init to write this computer’s public key into the app, then deploy.'))
+        h('div', { class: 'alert-text' },
+          h('p', { class: 'title' }, 'The app has a different public key'),
+          h('p', { class: 'body' }, 'Keys made here won’t work in the app. Run npm run license -- init to write this computer’s public key into the app, then deploy.')))
+    );
+  }
+  if (isSupabase() && !overview.backend.signedIn && !overview.backend.problem) {
+    box.append(
+      h('div', { class: 'alert warn' },
+        h('div', { class: 'alert-text' },
+          h('p', { class: 'title' }, 'Sign in as the owner to check Supabase payments'),
+          h('p', { class: 'body' }, 'Use your owner email under Accounts so payments, buyer plans, and server prices stay in sync.')),
+        h('button', { type: 'button', class: 'btn small primary', onclick: () => setActiveTab('accounts') }, 'Sign in'))
     );
   }
   if (overview.backend.signedIn && overview.backend.pricesMatch === false) {
     box.append(
       h('div', { class: 'alert warn' },
-        h('p', { class: 'title' }, 'Supabase has different prices'),
-        h('p', { class: 'body' }, 'Signed-in buyers are asked for Supabase’s prices, not the ones below. Click Save under Prices and offer to send these to Supabase.'))
+        h('div', { class: 'alert-text' },
+          h('p', { class: 'title' }, 'Supabase has different prices'),
+          h('p', { class: 'body' }, 'Signed-in buyers are asked for Supabase’s prices. Click Save under Prices & offer to sync them.')),
+        h('button', { type: 'button', class: 'btn small primary', onclick: () => setActiveTab('prices') }, 'Review prices'))
     );
   }
   if (overview.backend.problem) {
     box.append(
       h('div', { class: 'alert bad' },
-        h('p', { class: 'title' }, 'Supabase needs attention'),
-        h('p', { class: 'body' }, overview.backend.problem))
+        h('div', { class: 'alert-text' },
+          h('p', { class: 'title' }, 'Supabase needs attention'),
+          h('p', { class: 'body' }, overview.backend.problem)))
     );
   }
 }
 
-const isSupabase = () => overview.backend.kind === 'supabase';
-/** In Supabase mode, payments and accounts show only after the owner signs in. */
-const canSeeAccounts = () => overview.backend.signedIn;
-
-function paymentRow(p, withActions) {
+function pendingPaymentCard(p) {
   const what = `${PLAN[p.plan]} · ${formatPeso(p.amount)}${p.firstMonth ? ' (first month)' : ''}`;
-  const meta = [`Ref ${p.reference}`, p.email || 'Deleted account', friendlyTime(p.createdAt)].join(' · ');
-  let side = null;
-  if (!withActions) {
-    side =
-      p.status === 'approved'
-        ? h('span', { class: 'side works' }, `Approved · through ${friendlyDate(p.validUntil, false)}`)
-        : h('span', { class: 'side off' }, 'Rejected');
-  }
-  const actions = withActions
-    ? h('div', { class: 'actions' },
-        h('button', { type: 'button', class: 'btn small', onclick: () => decide(p, 'reject') }, 'Reject'),
-        h('button', { type: 'button', class: 'btn small primary', onclick: () => decide(p, 'approve') }, 'Approve'))
-    : side;
+  return h('div', { class: 'item pending-item' },
+    h('div', { class: 'pending-top' },
+      h('div', { class: 'main' },
+        h('p', { class: 'title' }, what),
+        h('p', { class: 'meta' }, p.email || 'Deleted account')),
+      h('span', { class: 'side' }, friendlyTime(p.createdAt))),
+    h('div', { class: 'ref-strip' },
+      h('div', { class: 'ref-text' },
+        h('span', { class: 'ref-label' }, 'GCash reference'),
+        h('span', { class: 'ref-code' }, p.reference)),
+      h('button', {
+        type: 'button',
+        class: 'btn small',
+        'aria-label': `Copy reference ${p.reference}`,
+        onclick: () => copy(p.reference, `Copied ${p.reference}`),
+      }, 'Copy ref')),
+    h('div', { class: 'pending-actions' },
+      h('button', { type: 'button', class: 'btn', onclick: () => decide(p, 'reject') }, 'Reject'),
+      h('button', { type: 'button', class: 'btn primary', onclick: () => decide(p, 'approve') }, 'Approve')));
+}
+
+function pastPaymentRow(p) {
+  const what = `${PLAN[p.plan]} · ${formatPeso(p.amount)}${p.firstMonth ? ' (first month)' : ''}`;
+  const detail =
+    p.status === 'rejected' && p.reason
+      ? `${p.email || 'Deleted account'} · Ref ${p.reference} · ${p.reason}`
+      : `Ref ${p.reference} · ${p.email || 'Deleted account'} · ${friendlyTime(p.createdAt)}`;
+  const side =
+    p.status === 'approved'
+      ? h('span', { class: 'side works' }, `Approved · through ${friendlyDate(p.validUntil, false)}`)
+      : h('span', { class: 'side off' }, 'Rejected');
   return h('div', { class: 'item' },
-    h('div', { class: 'main' }, h('p', { class: 'title' }, what), h('p', { class: 'meta' }, meta)),
-    actions);
+    h('div', { class: 'main' }, h('p', { class: 'title' }, what), h('p', { class: 'meta' }, detail)),
+    side);
 }
 
 async function decide(payment, decision) {
+  let reason;
   if (decision === 'reject') {
-    const ok = await confirmAction(
-      `Reject ${formatPeso(payment.amount)} from ${payment.email || 'this buyer'}?`,
-      'They’ll see that the payment wasn’t found in GCash. Do this only after checking your GCash history.',
-      'Reject'
-    );
-    if (!ok) return;
+    reason = await promptRejectReason(payment);
+    if (!reason) return;
   }
   try {
-    await api(`/admin-api/payments/${payment.id}/${decision}`, {});
-    toast(decision === 'approve' ? `${PLAN[payment.plan]} is on for ${payment.email}` : 'Payment rejected');
-    await refresh();
+    await api(`/admin-api/payments/${payment.id}/${decision}`, reason ? { reason } : {});
+    toast(decision === 'approve' ? `${PLAN[payment.plan]} is on for ${payment.email || 'buyer'}` : 'Payment rejected');
+    await refresh({ force: true });
   } catch (error) {
     toast(error.message);
   }
 }
 
 function renderPayments() {
-  $('payments-hint').textContent = `From buyers signed in to ${isSupabase() ? 'Subtrak' : 'the practice server'}. Find the reference number and amount in your GCash history before you approve.`;
+  $('payments-hint').textContent = `From buyers signed in to ${isSupabase() ? 'Subtrak' : 'the practice server'}. Check the reference number and amount in GCash before approving.`;
   if (!canSeeAccounts()) {
     $('pending-list').replaceChildren(emptyRow('Sign in as the owner under Accounts to see payments.'));
-    $('past-list').replaceChildren(emptyRow('Sign in as the owner to see them.'));
+    $('past-list').replaceChildren(emptyRow('Sign in as the owner to see checked payments.'));
     return;
   }
   const all = overview.backend.payments;
   const pending = all.filter((p) => p.status === 'pending');
-  const past = all.filter((p) => p.status !== 'pending').slice(0, 20);
-  $('pending-list').replaceChildren(...(pending.length ? pending.map((p) => paymentRow(p, true)) : [emptyRow('No payments waiting.')]));
-  $('past-list').replaceChildren(...(past.length ? past.map((p) => paymentRow(p, false)) : [emptyRow('None yet.')]));
+  const query = $('past-search').value.trim().toLowerCase();
+  const past = all
+    .filter((p) => p.status !== 'pending')
+    .filter((p) => pastFilter === 'all' || p.status === pastFilter)
+    .filter((p) => {
+      if (!query) return true;
+      return (
+        (p.email || '').toLowerCase().includes(query) ||
+        p.reference.toLowerCase().includes(query) ||
+        p.plan.toLowerCase().includes(query)
+      );
+    })
+    .slice(0, 50);
+
+  $('pending-list').replaceChildren(...(pending.length ? pending.map(pendingPaymentCard) : [emptyRow('All caught up — no payments waiting.')]));
+  $('past-list').replaceChildren(...(past.length ? past.map(pastPaymentRow) : [emptyRow(query || pastFilter !== 'all' ? 'No checked payment matches.' : 'None yet.')]));
 }
 
 const STATE_TEXT = { works: 'Works', ended: 'Ended', off: 'Turned off' };
 
 function renderSales() {
   const query = $('sales-search').value.trim().toLowerCase();
-  const sales = overview.sales.filter(
-    (s) => !query || s.note.toLowerCase().includes(query) || s.serial.toLowerCase().includes(query)
-  );
+  const sales = overview.sales.filter((s) => {
+    if (salesFilter !== 'all' && s.state !== salesFilter) return false;
+    if (!query) return true;
+    return s.note.toLowerCase().includes(query) || s.serial.toLowerCase().includes(query);
+  });
   const working = overview.sales.filter((s) => s.state === 'works').length;
   $('sales-hint').textContent = overview.sales.length
-    ? `${overview.sales.length} made, ${working} working today. Listed in ${overview.salesFile}.`
+    ? `${overview.sales.length} made, ${working} active today. Listed in ${overview.salesFile}.`
     : `None yet. Every key you make is listed here and in ${overview.salesFile}.`;
   const rows = sales.slice(0, 200).map((s) =>
     h('div', { class: 'item' },
@@ -224,7 +464,7 @@ function renderSales() {
         ? h('button', { type: 'button', class: 'btn small danger', 'aria-label': `Turn off key ${s.serial}`, onclick: () => turnOff(s) }, 'Turn off')
         : h('span', { class: `side ${s.state}` }, STATE_TEXT[s.state]))
   );
-  $('sales-list').replaceChildren(...(rows.length ? rows : [emptyRow(query ? 'No key matches.' : 'No keys yet.')]));
+  $('sales-list').replaceChildren(...(rows.length ? rows : [emptyRow(query || salesFilter !== 'all' ? 'No key matches.' : 'No keys yet.')]));
 }
 
 async function turnOff(sale) {
@@ -237,7 +477,7 @@ async function turnOff(sale) {
   try {
     await api('/admin-api/keys/revoke', { serial: sale.serial });
     toast(`${sale.serial} turns off when you deploy`);
-    await refresh();
+    await refresh({ force: true });
   } catch (error) {
     toast(error.message);
   }
@@ -256,7 +496,7 @@ function renderAccounts() {
   $('owner-line').textContent = ownerEmail || '';
   if (notice && !$('owner-error').textContent) $('owner-error').textContent = notice;
   if (!canSeeAccounts()) {
-    $('accounts-list').replaceChildren(emptyRow('Sign in as the owner to see accounts.'));
+    $('accounts-list').replaceChildren(emptyRow('Sign in as the owner above to see buyer accounts.'));
     return;
   }
   $('codes-list').replaceChildren(
@@ -269,16 +509,25 @@ function renderAccounts() {
             h('span', { class: 'code', 'aria-label': `Code ${c.code.split('').join(' ')}` }, c.code)))
       : [emptyRow('No one is signing in right now.')])
   );
+
+  const query = $('accounts-search').value.trim().toLowerCase();
+  const filtered = accounts.filter((a) => {
+    if (accountsFilter === 'paid' && !a.grant) return false;
+    if (accountsFilter === 'free' && a.grant) return false;
+    if (!query) return true;
+    return (a.email || '').toLowerCase().includes(query);
+  });
+
   $('accounts-list').replaceChildren(
-    ...(accounts.length
-      ? accounts.map((a) =>
+    ...(filtered.length
+      ? filtered.map((a) =>
           h('div', { class: 'item' },
             h('div', { class: 'main' },
-              h('p', { class: 'title' }, a.email),
+              h('p', { class: 'title' }, a.email || 'Deleted account'),
               h('p', { class: 'meta' }, a.listSavedAt ? `List saved ${friendlyTime(a.listSavedAt)}` : 'No list saved yet')),
             h('span', { class: a.grant ? 'side works' : 'side' },
               a.grant ? `${PLAN[a.grant.plan]} · through ${friendlyDate(a.grant.validUntil, false)}` : 'Free')))
-      : [emptyRow('No accounts yet.')])
+      : [emptyRow(query || accountsFilter !== 'all' ? 'No account matches.' : 'No accounts yet.')])
   );
 }
 
@@ -310,7 +559,7 @@ async function useVoice(voice) {
   try {
     await api('/admin-api/trak-voice', { voice: voice.id });
     toast(`Trak now uses the ${voice.name.toLowerCase()} voice after you deploy`);
-    await refresh();
+    await refresh({ force: true });
   } catch (error) {
     toast(error.message);
   }
@@ -344,8 +593,9 @@ $('play-purr').addEventListener('click', () => play('trak-purr.wav'));
 
 function render() {
   today = overview.today;
-  $('today-line').textContent = `On this computer only. Today is ${friendlyDate(today)}.`;
+  $('today-line').textContent = `On this computer only · ${friendlyDate(today)}`;
   $('config-hint').textContent = `Saved in ${overview.configFile}. Buyers see changes after you deploy the app.`;
+  renderHeaderAndKpis();
   renderAlerts();
   renderPayments();
   renderSales();
@@ -359,21 +609,33 @@ function render() {
 }
 
 let lastJson = '';
-async function refresh() {
+async function refresh({ force = false, notify = false } = {}) {
+  const btn = $('refresh-btn');
+  if (notify) btn.disabled = true;
   try {
     const next = await api('/admin-api/overview');
     const json = JSON.stringify(next);
-    // Re-draw only when something changed, so focus and selection stay put.
-    if (json === lastJson) return;
+    if (!force && json === lastJson) {
+      if (notify) toast('Up to date');
+      return;
+    }
     lastJson = json;
     overview = next;
     render();
+    if (notify) toast('Updated');
   } catch (error) {
     $('alerts').replaceChildren(
-      h('div', { class: 'alert bad' }, h('p', { class: 'title' }, 'Can’t reach the admin server'), h('p', { class: 'body' }, error.message))
+      h('div', { class: 'alert bad' },
+        h('div', { class: 'alert-text' },
+          h('p', { class: 'title' }, 'Can’t reach the admin server'),
+          h('p', { class: 'body' }, error.message)))
     );
+  } finally {
+    btn.disabled = false;
   }
 }
+
+$('refresh-btn').addEventListener('click', () => refresh({ force: true, notify: true }));
 
 /* ---------- Making keys ---------- */
 
@@ -398,7 +660,6 @@ function showKind() {
 }
 for (const input of keyForm.querySelectorAll('input[name="kind"]')) input.addEventListener('change', showKind);
 
-/** What a plan may cost today: the monthly price, or the launch-offer price for a first month. */
 function pricesToday(plan) {
   const config = overview?.config;
   if (!config) return [];
@@ -417,7 +678,6 @@ $('order-text').addEventListener('input', () => {
   const order = parseOrderCode(text);
   note.className = 'note';
   if (!text.trim()) return (note.textContent = '');
-  // A renewal message names the buyer's current key by its serial.
   const serial = /current key:?\s*(?:serial\s*)?([0-9A-F]{8})\b/i.exec(text)?.[1];
   if (serial) {
     keyForm.querySelector('input[name="kind"][value="renew"]').checked = true;
@@ -495,7 +755,7 @@ keyForm.addEventListener('submit', async (event) => {
     $('old-key-note').textContent = '';
     $('note').value = '';
     $('from').value = today;
-    await refresh();
+    await refresh({ force: true });
   } catch (error) {
     $('key-error').textContent = error.message;
   } finally {
@@ -525,7 +785,6 @@ function fillConfig(config) {
 
 const formValues = () => Object.fromEntries(FIELDS.map((f) => [f, $(f).value.trim()]));
 
-// 15 days in all: the end date is 14 days after the start.
 $('startsOn').addEventListener('change', () => {
   const start = $('startsOn').value;
   if (start && (!$('endsOn').value || $('endsOn').value < start || $('endsOn').dataset.auto === '1')) {
@@ -543,18 +802,15 @@ for (const f of FIELDS) $(f).addEventListener('input', () => {
   renderPreview();
 });
 
-/** The plan rows and offer line as the app words them, for the day the offer is running. */
 function renderPreview() {
   const v = formValues();
   const percent = Number(v.percentOff);
   const offerValid =
     v.startsOn && v.endsOn && v.endsOn >= v.startsOn && Number.isInteger(percent) && percent >= 1 && percent <= 90;
-  // Before the offer starts, show how it will look on its first day.
   const day = offerValid && today < v.startsOn ? v.startsOn : today;
   const running = offerValid && day >= v.startsOn && day <= v.endsOn;
   const hasKey = Boolean(overview?.config.licensePublicKey);
   const hasReceipt = Boolean(v.receiptUrl);
-  // With sign-in in the published app, buyers send their GCash reference there instead.
   const accountsPublic = Boolean(overview?.accountsPublic);
   const canReport = hasReceipt || accountsPublic;
 
@@ -658,7 +914,7 @@ $('owner-form').addEventListener('submit', async (event) => {
       $('owner-code').value = '';
       showOwnerStep('email');
       toast(result.pricesSynced ? 'Signed in. Supabase has your prices.' : 'Signed in as the owner');
-      await refresh();
+      await refresh({ force: true });
     }
   } catch (error) {
     $('owner-error').textContent = error.message;
@@ -678,7 +934,7 @@ $('owner-signout').addEventListener('click', async () => {
   try {
     await api('/admin-api/owner/signout', {});
     toast('Signed out');
-    await refresh();
+    await refresh({ force: true });
   } catch (error) {
     toast(error.message);
   }
@@ -696,24 +952,22 @@ $('reset-btn').addEventListener('click', async () => {
   try {
     await api('/admin-api/practice/reset', {});
     toast('Practice data cleared');
-    await refresh();
+    await refresh({ force: true });
   } catch (error) {
     toast(error.message);
   }
 });
 
-$('sales-search').addEventListener('input', () => overview && renderSales());
-
 /* ---------- Start ---------- */
 
+setActiveTab(activeTab, { updateHash: false });
 await refresh();
 showKind();
-// Codes and payments arrive while the page is open. Practice codes are needed
-// within seconds; real payments are checked against Supabase less often.
 (function poll() {
   const every = overview && isSupabase() ? 15000 : 3000;
   setTimeout(async () => {
-    if (document.visibilityState === 'visible' && !$('confirm').open) await refresh();
+    const dialogOpen = $('confirm').open || $('reject-dialog').open;
+    if (document.visibilityState === 'visible' && !dialogOpen) await refresh();
     poll();
   }, every);
 })();

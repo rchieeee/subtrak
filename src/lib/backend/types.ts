@@ -70,6 +70,42 @@ export interface SignInResult {
   email: string;
 }
 
+export interface AdminPaymentRecord extends PaymentRecord {
+  email: string | null;
+  firstMonth: boolean;
+}
+
+export interface AdminAccountSummary {
+  email: string | null;
+  createdAt: string;
+  grant: AccountGrant | null;
+  listSavedAt: string | null;
+}
+
+export interface AdminSettings {
+  plus_monthly: number;
+  pro_monthly: number;
+  offer_percent: number;
+  offer_starts: string | null;
+  offer_ends: string | null;
+  time_zone: string;
+  updated_at: string;
+}
+
+export interface AdminOverviewSnapshot {
+  payments: AdminPaymentRecord[];
+  accounts: AdminAccountSummary[];
+  settings: AdminSettings | null;
+}
+
+export interface AdminPriceUpdate {
+  plusMonthly: number;
+  proMonthly: number;
+  offerPercent: number;
+  offerStarts: string | null;
+  offerEnds: string | null;
+}
+
 export interface Backend {
   kind: 'practice' | 'supabase';
   requestCode(email: string): Promise<void>;
@@ -83,6 +119,14 @@ export interface Backend {
     token: string,
     list: { data: SyncedData; hash: string; baseVersion: number | null }
   ): Promise<ListMeta>;
+  getAdminOverview(token: string): Promise<AdminOverviewSnapshot>;
+  decidePayment(
+    token: string,
+    paymentId: string,
+    decision: 'approve' | 'reject',
+    reason?: string | null
+  ): Promise<PaymentRecord>;
+  setAdminPrices(token: string, prices: AdminPriceUpdate): Promise<AdminSettings>;
 }
 
 /** A failed request. status 0 means the server couldn't be reached at all. */

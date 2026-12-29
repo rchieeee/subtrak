@@ -98,14 +98,10 @@ Apple HIG guidance (Liquid Glass Materials, Typography, Motion, Accessibility) w
 
 ## 6. Blocked / Untested Items & Manual Verification Steps
 
-1. **Live Supabase Accounts, Shared Pet Counter & GCash Payments (`https://hzqkfojridutynwggwhz.supabase.co` — Blocked on Owner Dashboard):**
-   - `subtrak_health` returns `200 OK`, but `pet_trak` currently returns `404` (`setup.sql` has not been re-run since the pet counter update) and `publicSignIn` remains `false` in `src/config/backend.ts`.
-   - **Manual steps (~5 min):**
-     1. Open Supabase **SQL Editor → New query**, paste all of `supabase/setup.sql`, and click **Run**.
-     2. Run `insert into private.admins (email) values ('your-email@example.com');` (lowercase).
-     3. In **Authentication → Emails → SMTP Settings**, configure Gmail SMTP (`smtp.gmail.com`, port `587`, Google App Password, sender `Subtrak`), and paste `supabase/email/sign-in-code.html` into both **Magic Link** and **Confirm signup** templates with subject `Your Subtrak sign-in code`.
-     4. Run `npm run admin`, open **Accounts**, sign in with your owner email + 6-digit code to push prices (`₱49` Plus / `₱99` Pro) to Supabase. *(Optionally set `receiptUrl` / `receiptChannel` in Admin → Settings if selling to signed-out buyers via Messenger/Telegram.)*
-     5. Run `npx expo start --web`, sign in with a test buyer email, submit a test GCash reference, approve it in Admin, test **Delete account**, then flip `publicSignIn: true` in `src/config/backend.ts` before deploying.
+1. **Live Supabase Accounts, Shared Pet Counter & GCash Payments (`https://hzqkfojridutynwggwhz.supabase.co` — Enabled):**
+   - Live probe verified: `subtrak_health` → `200`, `pet_trak(0)` → `200`, unauthenticated `admin_overview`/`get_account` → `401`.
+   - `publicSignIn: true` is now enabled in `src/config/backend.ts`, and `https://getsubtrak.vercel.app/app/admin` (plus local `npm run admin`) lets the owner check buyers, approve/reject GCash payments, and sync live server prices.
+   - **Post-deploy smoke check (~1 min):** Open `https://getsubtrak.vercel.app/app/admin` on your phone, sign in with your owner email + 6-digit code, and tap **Sync app prices to Supabase** (if shown) so Supabase quotes Plus `₱49` / Pro `₱99`. Then test one buyer sign-in + GCash payment end-to-end.
 2. **Physical iPhone / iPad / Android Verification (Blocked on Hardware):**
    - Run `npx expo start` and open in Expo Go (SDK 58) on iOS, iPadOS, and Android:
      - Verify **Settings → Export backup** opens the native share sheet with a `.json` file, and **Import backup** opens the native document picker and restores cleanly.

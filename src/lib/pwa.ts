@@ -46,5 +46,5 @@ export function getShareableAppUrl(): string {
   if (isWebRuntime() && window.location?.origin) {
     return `${window.location.origin}/app`;
   }
-  return 'https://subtrak.vercel.app/app';
+  return 'https://getsubtrak.vercel.app/app';
 }

@@ -30,15 +30,24 @@
 
 ---
 
-## For the Owner / Admin (`npm run admin`)
+## For the Owner / Admin (Phone & PC)
 
+### Manage Buyers From Your Phone (`https://getsubtrak.vercel.app/app/admin`)
+1. Open **`https://getsubtrak.vercel.app/app/admin`** on your iPhone, Android, iPad, or desktop browser (or tap **Owner dashboard** inside **Settings → Account** once signed in as the owner).
+2. Sign in with your owner email and 6-digit email code (requires your email in `private.admins` in Supabase).
+3. **Check GCash payments:** Tap **Copy** (or **Share**) on the buyer's GCash reference to verify it in your GCash app, then tap **Approve** (turns Plus/Pro on automatically) or **Reject** (choose a quick reason or write a custom note).
+4. **Browse buyers & history:** Filter buyers by **All / Paid / Free** and search checked payment history by email or reference. You see plans and last-saved timestamps only — never what subscriptions anyone tracks.
+5. **Sync live prices:** Update Plus/Pro monthly prices or launch offer dates on Supabase directly, or tap **Sync app prices**.
+
+### Local PC Admin Dashboard (`npm run admin`)
 1. Start the local admin server on your own computer:
    ```bash
    npm run admin
    ```
-   It listens only on `127.0.0.1:4000` with a per-run session token and never transmits your Ed25519 signing secret (`Documents/subtrak-license/license-secret.json`).
+   It listens only on `127.0.0.1:4000` with a per-run session token, strict CSP, and never transmits your Ed25519 signing secret (`Documents/subtrak-license/license-secret.json`).
 2. **Checking payments & issuing keys:**
-   - For manual GCash receipts: paste the buyer's receipt message to generate or renew a 1-month Ed25519 license key, or use `npm run license -- make plus "name, ref"`.
-   - For Supabase accounts: open **Accounts** in the admin page, sign in with your owner email + 6-digit code, sync prices to Supabase, and approve/reject pending GCash references.
-3. **Revoking a leaked/refunded key:** Revoke its serial in the admin page (writes into `revokedSerials` in `src/config/payments.ts`) and redeploy.
-4. **Updating prices or Trak's voice:** Edit prices, launch offer dates, or Trak's voice (`soft`, `squeaky`, `low`) in the admin page, run tests, and redeploy.
+   - **Payments tab:** Review pending Supabase/practice payments with copyable GCash references and custom rejection reasons.
+   - **Make a key tab:** For manual GCash receipts, paste the buyer's receipt message to generate or renew a 1-month Ed25519 license key, or run `npm run license -- make plus "name, ref"`.
+   - **Accounts tab:** Sign in with your owner email + 6-digit code to sync prices to Supabase and view buyers.
+3. **Revoking a leaked/refunded key:** Open the **Keys** tab and click **Turn off** (writes into `revokedSerials` in `src/config/payments.ts`), then redeploy.
+4. **Updating prices or Trak's voice:** Edit prices, launch offer dates, or Trak's voice (`soft`, `squeaky`, `low`) in the **Prices & offer** or **Trak’s sounds** tabs, run tests, and redeploy.

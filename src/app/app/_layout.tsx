@@ -25,6 +25,7 @@ export default function AppSectionLayout() {
       <Stack.Screen name="detail" />
       <Stack.Screen name="away" />
       <Stack.Screen name="account" />
+      <Stack.Screen name="admin" />
     </Stack>
   );
 }

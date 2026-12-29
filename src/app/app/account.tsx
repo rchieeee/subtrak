@@ -16,7 +16,7 @@ import {
   signOutAccount,
   syncAccount,
 } from '../../lib/accountSync';
-import { ACCOUNTS_ON, getBackend, IS_PRACTICE, type PaymentRecord } from '../../lib/backend';
+import { ACCOUNTS_ON, getBackend, getOwnerBackend, IS_PRACTICE, type PaymentRecord } from '../../lib/backend';
 import { formatFriendlyDate, getTodayLocalDateString } from '../../lib/money';
 import { goBackOr } from '../../lib/navigation';
 import { formatPeso, PLAN_NAMES } from '../../lib/payments';
@@ -316,6 +316,39 @@ function SignedIn({ email }: { email: string }) {
   const today = getTodayLocalDateString();
   const [confirm, setConfirm] = useState<'signout' | 'delete' | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const session = useAccountStore((s) => s.session);
+  const [ownerProbe, setOwnerProbe] = useState<{ token: string; pending: number } | null>(null);
+
+  // Only verified Supabase owners see the Owner dashboard shortcut.
+  useEffect(() => {
+    const ownerBackend = getOwnerBackend();
+    if (!ownerBackend || !session || session.backend !== 'supabase') {
+      return;
+    }
+    let live = true;
+    const token = session.token;
+    ownerBackend
+      .getAdminOverview(token)
+      .then((data) => {
+        if (live) {
+          setOwnerProbe({
+            token,
+            pending: data.payments.filter((p) => p.status === 'pending').length,
+          });
+        }
+      })
+      .catch(() => {
+        if (live) setOwnerProbe(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [session]);
+
+  const ownerPending =
+    session && session.backend === 'supabase' && ownerProbe?.token === session.token
+      ? ownerProbe.pending
+      : null;
 
   const grant = server?.grant && server.grant.validUntil >= today ? server.grant : null;
   const listValue =
@@ -381,6 +414,19 @@ function SignedIn({ email }: { email: string }) {
               value={paymentValue(p)}
             />
           ))}
+        </ListSection>
+      ) : null}
+
+      {ownerPending !== null ? (
+        <ListSection header="Owner">
+          <ListRow
+            icon="shield-checkmark-outline"
+            tone={ownerPending > 0 ? 'warning' : 'accent'}
+            title="Owner dashboard"
+            value={ownerPending > 0 ? `${ownerPending} waiting` : 'Open'}
+            chevron
+            onPress={() => router.push('/app/admin')}
+          />
         </ListSection>
       ) : null}
 

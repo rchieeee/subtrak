@@ -1,5 +1,8 @@
 import type {
   AccountSnapshot,
+  AdminOverviewSnapshot,
+  AdminPriceUpdate,
+  AdminSettings,
   Backend,
   ListMeta,
   PaymentRecord,
@@ -281,6 +284,21 @@ export function createSupabaseBackend(settings: SupabaseSettings, hooks: Supabas
         p_data: list.data,
         p_hash: list.hash,
         p_base_version: list.baseVersion,
+      }),
+    getAdminOverview: (token) => client.rpc<AdminOverviewSnapshot>(token, 'admin_overview'),
+    decidePayment: (token, paymentId, decision, reason) =>
+      client.rpc<PaymentRecord>(token, 'admin_decide_payment', {
+        p_id: paymentId,
+        p_decision: decision,
+        p_reason: reason ?? null,
+      }),
+    setAdminPrices: (token, prices: AdminPriceUpdate) =>
+      client.rpc<AdminSettings>(token, 'admin_set_prices', {
+        p_plus: prices.plusMonthly,
+        p_pro: prices.proMonthly,
+        p_offer_percent: prices.offerPercent,
+        p_offer_starts: prices.offerStarts || null,
+        p_offer_ends: prices.offerEnds || null,
       }),
   };
 }

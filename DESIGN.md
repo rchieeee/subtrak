@@ -375,9 +375,9 @@ plain words: "ChatGPT Plus trial ends in 2 days, then bills $20.00."
   sheet with Pro picked.
 - Accounts (`app/account.tsx`, `lib/backend`, `lib/accountSync.ts`): sign-in
   is an email and a 6-digit code, never a password. Settings shows an "Account"
-  group above "Plan" only while accounts are on (`ACCOUNTS_ON`): today that is
-  the practice server, in development on the web only, so published builds show
-  no sign-in at all. The Account screen: signed out, a title, one sentence, the
+  group above "Plan" while accounts are on (`ACCOUNTS_ON`), backed by Supabase
+  in published builds once `publicSignIn` is enabled (or the local practice
+  server in development when `mode: 'practice'`). The Account screen: signed out, a title, one sentence, the
   email field and "Send code", then the code field, "Sign in", "Send a new code"
   and "Use a different email"; signed in, an "Account" group (Email, Plan,
   Subscription list with its save state), "Payments" (amount, plan, sent time and
@@ -389,11 +389,8 @@ plain words: "ChatGPT Plus trial ends in 2 days, then bills $20.00."
   account’s list"; nothing is overwritten unasked (`decideSync` in `lib/sync.ts`).
   The plan from approved payments and the plan from a key both count; the better
   one wins (`getPlanStatus`).
-- The owner's admin page (`npm run admin`, `scripts/admin`) is a plain HTML page
-  on this computer only, in the same tokens: payments to check, making and
-  renewing keys (from a pasted buyer message), the keys made, prices and the
-  launch offer with a preview of what buyers see, and the practice server's
-  sign-in codes and accounts. It shows each account's plan and when its list was
-  saved, never what is in the list.
+- The owner's admin tools come in two places, both in the same tokens and system font:
+  - **On your phone (`app/admin.tsx`, `/app/admin`):** signs in with the owner's email and a 6-digit code, calls only Supabase's `private.is_admin()` RPCs (`admin_overview`, `admin_decide_payment`, `admin_set_prices`) so non-owners get `403`, and lets the owner check pending GCash references (with one-tap copy and customizable rejection reasons), browse buyers and checked history, and sync live Supabase prices. Signed-in verified owners also see an "Owner dashboard" row in `app/account.tsx`.
+  - **On your computer (`npm run admin`, `scripts/admin`):** a tabbed local HTML page (`127.0.0.1` only, strict CSP) with a 4-tile KPI summary, Payments (copyable GCash reference & rejection reason dialog), Make a key, Keys, Prices & offer, Accounts, and Trak’s sounds. Offline Ed25519 license keys (`license-secret.json`) and Trak’s voice stay exclusively on the owner's computer. Both views show each account's plan and when its list was saved, never what is in the list.
 - Currency conversion uses fixed rates from `data/currencies.ts`. Any screen that
   converts must not imply live rates.

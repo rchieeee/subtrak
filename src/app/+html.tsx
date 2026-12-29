@@ -147,6 +147,7 @@ export default function Root({ children }: PropsWithChildren) {
         />
         <meta name="apple-mobile-web-app-title" content="Subtrak" />
         <meta property="og:site_name" content="Subtrak" />
+        <meta property="og:url" content="https://getsubtrak.vercel.app/" />
         <meta
           property="og:title"
           content="Subtrak · Subscription tracker"
@@ -156,6 +157,7 @@ export default function Root({ children }: PropsWithChildren) {
           content="See every subscription you pay for, what charges next, and which free trials are about to end."
         />
         <meta property="og:type" content="website" />
+        <meta property="og:image" content="https://getsubtrak.vercel.app/icon-512.png" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta
           name="twitter:title"
@@ -165,6 +167,8 @@ export default function Root({ children }: PropsWithChildren) {
           name="twitter:description"
           content="Install Subtrak free directly to your home screen. No App Store and no sign-up required."
         />
+        <meta name="twitter:image" content="https://getsubtrak.vercel.app/icon-512.png" />
+        <link rel="canonical" href="https://getsubtrak.vercel.app/" />
         <link rel="manifest" href="/manifest.json" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="icon" type="image/png" href="/favicon.png" />
