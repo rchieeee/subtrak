@@ -1,12 +1,15 @@
 import { Stack } from 'expo-router';
 import React from 'react';
 import { useAccountSync } from '../../lib/accountSync';
+import { useRenewalNotifications } from '../../lib/useRenewalNotifications';
 import { useTheme } from '../../theme/theme';
 
 export default function AppSectionLayout() {
   const { colors } = useTheme();
   // Keeps a signed-in account in step; does nothing when accounts are off.
   useAccountSync();
+  // Schedules on-device renewal/trial alerts on native Android/iOS builds.
+  useRenewalNotifications();
 
   return (
     <Stack

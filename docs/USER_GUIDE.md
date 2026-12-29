@@ -2,10 +2,12 @@
 
 ## For Users (Free, Plus, and Pro)
 
-### 1. Getting Started (Private by Default)
-- Open Subtrak in your browser (or install it to your Home Screen via **Install the app** / Safari Share → **Add to Home Screen**).
-- Pick your home currency and tap the services you already pay for, then tap **Start tracking** (or tap **Start empty** / **Try 6 sample plans**).
-- No account and no bank login are required. Your list stays on your device.
+### 1. Installing Subtrak & Trying the Demo
+- Visit **`https://getsubtrak.vercel.app`** to explore the **Interactive demo** in your browser or tap **Install Subtrak** to choose your device:
+  - **Android:** Download the installable **`.apk`** (or install via Chrome) for automatic on-device renewal and free-trial notifications with an **Open billing page** action button so you can cancel immediately.
+  - **iPhone & iPad:** Tap **Share → Add to Home Screen** in Safari for a full-screen offline app, and tap **Add to Calendar** on any subscription to get native Apple Calendar alerts with a clickable billing page link.
+  - **Desktop (Windows / Mac):** Click **Install Desktop App** (Chrome/Edge) or **File → Add to Dock** (Safari on Mac).
+- Once installed on your device, pick your currency and tap the services you already pay for (or add custom ones with an optional billing/cancel page URL). No account or bank login is required.
 
 ### 2. Daily Tracking
 - **Overview:** Shows your monthly or yearly total on the 30-day dial, what charges next, and spending by category. Tap **Trak** (the black cat) to cycle helpful tips or hold to pet him.

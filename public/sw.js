@@ -1,4 +1,4 @@
-const CACHE_NAME = 'subtrak-v2';
+const CACHE_NAME = 'subtrak-v3';
 const APP_SHELL = [
   '/',
   '/app',
@@ -77,6 +77,83 @@ self.addEventListener('fetch', (event) => {
         .catch(() => cached || Response.error());
 
       return cached || networkFetch;
+    })
+  );
+});
+
+function isSafeHttpUrl(raw) {
+  if (typeof raw !== 'string') return false;
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Web Push alerts for installed Home Screen iOS PWAs and Desktop PWAs.
+ * Includes a direct "Open billing page" button when the subscription has a
+ * verified cancellation/billing URL so users can cancel right away.
+ */
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { title: 'Subtrak reminder', body: event.data ? event.data.text() : '' };
+  }
+
+  const title = typeof payload.title === 'string' && payload.title ? payload.title : 'Subtrak reminder';
+  const body =
+    typeof payload.body === 'string' && payload.body
+      ? payload.body
+      : 'A subscription is about to bill. Tap to review or cancel.';
+  const subId = typeof payload.subId === 'string' ? payload.subId : '';
+  const cancelUrl = isSafeHttpUrl(payload.cancelUrl) ? payload.cancelUrl.trim() : null;
+
+  const actions = cancelUrl
+    ? [
+        { action: 'open-billing', title: 'Open billing page' },
+        { action: 'view-sub', title: 'Review in Subtrak' },
+      ]
+    : [{ action: 'view-sub', title: 'Review in Subtrak' }];
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      tag: subId ? `subtrak-alert-${subId}` : 'subtrak-alert',
+      data: { subId, cancelUrl },
+      actions,
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = event.notification.data || {};
+  const cancelUrl = isSafeHttpUrl(data.cancelUrl) ? data.cancelUrl.trim() : null;
+  const subId = typeof data.subId === 'string' && data.subId ? data.subId : '';
+
+  if (event.action === 'open-billing' && cancelUrl) {
+    event.waitUntil(self.clients.openWindow(cancelUrl));
+    return;
+  }
+
+  const targetPath = subId ? `/app/detail?id=${encodeURIComponent(subId)}` : '/app';
+  const targetUrl = new URL(targetPath, self.location.origin).href;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+          client.navigate?.(targetUrl);
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow(targetUrl);
     })
   );
 });

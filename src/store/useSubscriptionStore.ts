@@ -111,10 +111,12 @@ interface SubscriptionState {
   themePreference: ThemePreference;
   paymentMethods: string[];
   entitlement: Entitlement;
+  notificationsEnabled: boolean;
   installNudgeDismissed: boolean;
   hasCompletedOnboarding: boolean;
 
   setHasHydrated: (hydrated: boolean) => void;
+  setNotificationsEnabled: (enabled: boolean) => void;
   addSubscription: (input: NewSubscriptionInput) => Subscription;
   addBulkFromTemplates: (templates: ServiceTemplate[], overrideCurrency?: CurrencyCode) => number;
   updateSubscription: (id: string, patch: UpdateSubscriptionInput) => void;
@@ -356,10 +358,12 @@ export const useSubscriptionStore = create<SubscriptionState>()(
       themePreference: 'system',
       paymentMethods: DEFAULT_PAYMENT_METHODS,
       entitlement: { plan: 'free', expiresAt: null },
+      notificationsEnabled: Platform.OS !== 'web',
       installNudgeDismissed: false,
       hasCompletedOnboarding: false,
 
       setHasHydrated: (hydrated) => set({ hasHydrated: hydrated }),
+      setNotificationsEnabled: (enabled) => set({ notificationsEnabled: enabled }),
 
       addSubscription: (input) => {
         const created = createSubscriptionFromInput(input);
@@ -628,6 +632,7 @@ export const useSubscriptionStore = create<SubscriptionState>()(
         themePreference: state.themePreference,
         paymentMethods: state.paymentMethods,
         entitlement: state.entitlement,
+        notificationsEnabled: state.notificationsEnabled,
         installNudgeDismissed: state.installNudgeDismissed,
         hasCompletedOnboarding: state.hasCompletedOnboarding,
       }),

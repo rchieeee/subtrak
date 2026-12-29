@@ -28,6 +28,7 @@ import { usePwaInstall } from '../../../context/PwaInstallContext';
 import { useToast } from '../../../context/ToastContext';
 import { CATEGORIES } from '../../../data/categories';
 import { QUICK_CURRENCIES } from '../../../data/currencies';
+import { getInstallPromptCopy } from '../../../lib/appMode';
 import {
   canAddActiveSubscription,
   FREE_ACTIVE_LIMIT,
@@ -76,8 +77,11 @@ export default function DashboardScreen() {
   const isSplitStudio = hydrated && width >= 768;
   const isCompact = hydrated && width < 360;
 
-  const { isInstalled, installState, triggerInstall } = usePwaInstall();
+  const { isInstalled, isBrowserDemo, installState, triggerInstall, openInstallModal } =
+    usePwaInstall();
   const { showToast } = useToast();
+  const demoMode = hydrated && isBrowserDemo;
+  const demoSeededRef = useRef(false);
 
   const subscriptions = useSubscriptionStore((s) => s.subscriptions);
   const homeCurrency = useSubscriptionStore((s) => s.homeCurrency);
@@ -131,6 +135,20 @@ export default function DashboardScreen() {
       }
     };
   }, []);
+
+  // In Browser Demo Mode, open straight into an alive sample ledger so
+  // visitors can test Overview, Trak, Calendar, and Detail immediately.
+  useEffect(() => {
+    if (
+      demoMode &&
+      !demoSeededRef.current &&
+      subscriptions.length === 0 &&
+      !hasCompletedOnboarding
+    ) {
+      demoSeededRef.current = true;
+      loadDemoData();
+    }
+  }, [demoMode, subscriptions.length, hasCompletedOnboarding, loadDemoData]);
 
   const totals = useMemo(
     () => calculateDashboardTotals(subscriptions, homeCurrency),
@@ -247,6 +265,14 @@ export default function DashboardScreen() {
   };
 
   const handleFinishQuickStart = () => {
+    if (demoMode) {
+      openInstallModal(
+        getInstallPromptCopy({
+          count: Math.max(1, selectedOnboardingTemplates.length),
+        })
+      );
+      return;
+    }
     const prevSnapshot = {
       subscriptions,
       hasCompletedOnboarding,
@@ -336,6 +362,7 @@ export default function DashboardScreen() {
   );
 
   const showInstallNudge =
+    !demoMode &&
     Platform.OS === 'web' &&
     !isInstalled &&
     installState !== 'native-app' &&
@@ -660,6 +687,34 @@ export default function DashboardScreen() {
               </View>
             ) : null}
           </View>
+
+          {demoMode ? (
+            <View
+              style={[
+                styles.demoBanner,
+                { backgroundColor: colors.surface },
+                getCardElevation(isDark),
+              ]}
+            >
+              <View style={[styles.demoBannerIcon, { backgroundColor: colors.accentSoft }]}>
+                <AppIcon name="notifications-outline" size={18} color={colors.accent} />
+              </View>
+              <View style={styles.demoBannerCopy}>
+                <Text style={[styles.demoBannerTitle, { color: colors.text }]}>
+                  Interactive demo
+                </Text>
+                <Text style={[styles.demoBannerSub, { color: colors.textSecondary }]}>
+                  Install Subtrak on your phone to save subscriptions and get renewal alerts.
+                </Text>
+              </View>
+              <Button
+                label="Install"
+                variant="primary"
+                size="sm"
+                onPress={() => openInstallModal()}
+              />
+            </View>
+          ) : null}
 
           {/* Unified First-Run Onboarding Studio (Big Peeking Trak + Live Bill Radar) */}
           {showQuickOnboarding ? (
@@ -1580,5 +1635,36 @@ const styles = StyleSheet.create({
     height: 28,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  demoBanner: {
+    borderRadius: RADIUS.outer,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  demoBannerIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  demoBannerCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  demoBannerTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    fontFamily: FONT_SANS,
+  },
+  demoBannerSub: {
+    fontSize: 13,
+    lineHeight: 17,
+    fontFamily: FONT_SANS,
   },
 });

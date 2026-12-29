@@ -85,3 +85,23 @@ is up.
   see what is in anyone's list.
 - The Subtrak icon at the top of the sign-in email loads from your GitHub repo.
   If you make the repo private, the email still works, just without the icon.
+
+## Optional: Web Push renewal alerts for iPhone Home Screen & Desktop PWAs
+
+Android `.apk` builds use local on-device `expo-notifications` with zero server
+setup. If you also want automatic push notifications (with an **Open billing page**
+button) on installed iOS 16.4+ Home Screen PWAs and Desktop PWAs:
+
+1. Generate a VAPID key pair once locally:
+   ```bash
+   npx web-push generate-vapid-keys
+   ```
+2. Run [`push-setup.sql`](push-setup.sql) in the Supabase SQL Editor (after `setup.sql`).
+3. Put **only the Public Key** in `src/config/notifications.ts` (`vapidPublicKey`).
+   Never put the Private Key in the repo.
+4. Set the secrets and deploy [`functions/send-renewal-push/index.ts`](functions/send-renewal-push/index.ts):
+   ```bash
+   supabase secrets set VAPID_PUBLIC_KEY="<public>" VAPID_PRIVATE_KEY="<private>" VAPID_SUBJECT="mailto:you@example.com" CRON_SECRET="<random-secret>"
+   supabase functions deploy send-renewal-push --no-verify-jwt
+   ```
+5. Schedule a 15-minute `pg_cron` HTTP call to `https://hzqkfojridutynwggwhz.supabase.co/functions/v1/send-renewal-push` sending header `x-cron-secret: <random-secret>`.

@@ -67,6 +67,11 @@ export function buildRenewalIcs(
     .replace(/[-:]/g, '')
     .replace(/\.\d{3}Z$/, 'Z');
 
+  const safeUrl =
+    sub.cancelUrl && /^https?:\/\//i.test(sub.cancelUrl.trim())
+      ? sub.cancelUrl.trim()
+      : null;
+
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -80,6 +85,7 @@ export function buildRenewalIcs(
     `DTEND;VALUE=DATE:${endDate}`,
     `SUMMARY:${escapeIcsText(summary)}`,
     `DESCRIPTION:${escapeIcsText(description)}`,
+    ...(safeUrl ? [`URL:${safeUrl}`] : []),
     'TRANSP:TRANSPARENT',
     'BEGIN:VALARM',
     'ACTION:DISPLAY',
@@ -158,6 +164,10 @@ export function buildYearIcs(
       ]
         .filter(Boolean)
         .join('\n');
+      const safeUrl =
+        sub.cancelUrl && /^https?:\/\//i.test(sub.cancelUrl.trim())
+          ? sub.cancelUrl.trim()
+          : null;
       lines.push(
         'BEGIN:VEVENT',
         `UID:subtrak-${sub.id}-${toIcsDate(event.date)}@subtrak.app`,
@@ -166,6 +176,7 @@ export function buildYearIcs(
         `DTEND;VALUE=DATE:${toIcsDate(addDaysToDateString(event.date, 1))}`,
         `SUMMARY:${escapeIcsText(`${what} (${amount})`)}`,
         `DESCRIPTION:${escapeIcsText(description)}`,
+        ...(safeUrl ? [`URL:${safeUrl}`] : []),
         'TRANSP:TRANSPARENT',
         'BEGIN:VALARM',
         'ACTION:DISPLAY',

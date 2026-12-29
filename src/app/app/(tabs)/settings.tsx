@@ -23,14 +23,21 @@ import { SegmentedControl } from '../../../components/ui/SegmentedControl';
 import { usePwaInstall } from '../../../context/PwaInstallContext';
 import { useToast } from '../../../context/ToastContext';
 import { CURRENCIES } from '../../../data/currencies';
+import { isWebPushConfigured } from '../../../config/notifications';
 import { PAYMENT_CONFIG } from '../../../config/payments';
 import { ACCOUNTS_ON, IS_PRACTICE } from '../../../lib/backend';
+import { decodeSession } from '../../../lib/backend/supabase';
 import { serializeBackup, type ParsedBackup } from '../../../lib/backup';
 import { buildYearIcs } from '../../../lib/calendarAlert';
 import { FREE_ACTIVE_LIMIT, getPlanStatus } from '../../../lib/entitlements';
 import { buildSubscriptionsCsv } from '../../../lib/exportCsv';
 import { saveOrShareTextFile } from '../../../lib/fileTransfer';
+import {
+  requestNotificationPermission,
+  syncScheduledNotifications,
+} from '../../../lib/notifications';
 import { canEnterLicenseKey, PLAN_NAMES } from '../../../lib/payments';
+import { disableWebPush, enableWebPush } from '../../../lib/webPush';
 import {
   calculateDashboardTotals,
   formatCurrency,
@@ -62,8 +69,9 @@ export default function SettingsScreen() {
   const hydrated = useIsHydrated();
   const isDesktop = hydrated && Platform.OS === 'web' && width >= 1024;
   const { showToast } = useToast();
-  const { isInstalled, installState, triggerInstall } = usePwaInstall();
-  const accountEmail = useAccountStore((s) => s.session?.email ?? null);
+  const { isInstalled, isBrowserDemo, installState, openInstallModal } = usePwaInstall();
+  const accountSession = useAccountStore((s) => s.session);
+  const accountEmail = accountSession?.email ?? null;
   const accountStatus = useAccountStore((s) => s.status);
   const accountPending = useAccountStore((s) => s.payments.some((p) => p.status === 'pending'));
 
@@ -72,6 +80,8 @@ export default function SettingsScreen() {
   const themePreference = useSubscriptionStore((s) => s.themePreference);
   const paymentMethods = useSubscriptionStore((s) => s.paymentMethods);
   const entitlement = useSubscriptionStore((s) => s.entitlement);
+  const storedNotificationsOn = useSubscriptionStore((s) => s.notificationsEnabled);
+  const notificationsOn = hydrated ? storedNotificationsOn : Platform.OS !== 'web';
   const hasCompletedOnboarding = useSubscriptionStore(
     (s) => s.hasCompletedOnboarding
   );
@@ -81,6 +91,9 @@ export default function SettingsScreen() {
 
   const setHomeCurrency = useSubscriptionStore((s) => s.setHomeCurrency);
   const setThemePreference = useSubscriptionStore((s) => s.setThemePreference);
+  const setNotificationsEnabled = useSubscriptionStore(
+    (s) => s.setNotificationsEnabled
+  );
   const addPaymentMethod = useSubscriptionStore((s) => s.addPaymentMethod);
   const removePaymentMethod = useSubscriptionStore((s) => s.removePaymentMethod);
   const loadDemoData = useSubscriptionStore((s) => s.loadDemoData);
@@ -114,7 +127,59 @@ export default function SettingsScreen() {
   const keysAccepted = canEnterLicenseKey(PAYMENT_CONFIG);
   const canInstall =
     Platform.OS === 'web' && !isInstalled && installState !== 'native-app';
+  const webPushReady = Platform.OS === 'web' && isWebPushConfigured();
   const pmDraft = newPm.trim();
+
+  const handleToggleAlerts = async (next: boolean) => {
+    if (Platform.OS !== 'web') {
+      if (!next) {
+        setNotificationsEnabled(false);
+        await syncScheduledNotifications(subscriptions, homeCurrency, false);
+        showToast({ message: 'Renewal alerts turned off', tone: 'info' });
+        return;
+      }
+      const perm = await requestNotificationPermission();
+      if (perm !== 'granted') {
+        setNotificationsEnabled(false);
+        showToast({
+          message: 'Allow notifications in phone Settings',
+          detail: 'Subtrak needs permission to alert you before renewals.',
+          tone: 'warning',
+        });
+        return;
+      }
+      setNotificationsEnabled(true);
+      const res = await syncScheduledNotifications(subscriptions, homeCurrency, true);
+      showToast({
+        message: 'Renewal alerts on',
+        detail:
+          res.scheduled > 0
+            ? `${res.scheduled} upcoming ${res.scheduled === 1 ? 'alert' : 'alerts'} scheduled`
+            : 'Alerts will schedule automatically as you add plans.',
+        tone: 'success',
+      });
+      return;
+    }
+
+    if (!webPushReady) return;
+    const accessToken = accountSession?.token
+      ? decodeSession(accountSession.token)?.access ?? null
+      : null;
+    if (!next) {
+      await disableWebPush(accessToken);
+      setNotificationsEnabled(false);
+      showToast({ message: 'Push alerts turned off', tone: 'info' });
+      return;
+    }
+    const res = await enableWebPush(accessToken, subscriptions, homeCurrency);
+    if (!res.ok) {
+      setNotificationsEnabled(false);
+      showToast({ message: res.reason ?? 'Couldn’t enable push alerts', tone: 'warning' });
+      return;
+    }
+    setNotificationsEnabled(true);
+    showToast({ message: 'Push alerts enabled on this device', tone: 'success' });
+  };
 
   const handleAddPm = () => {
     if (!pmDraft) return;
@@ -455,7 +520,11 @@ export default function SettingsScreen() {
 
         <ListSection
           header="Preferences"
-          footer="Plans billed in another currency are converted with fixed exchange rates, not live ones, so treat those totals as estimates."
+          footer={
+            Platform.OS !== 'web'
+              ? 'Renewal alerts fire before each bill or free trial ends and include an Open billing page button. Foreign currencies use fixed exchange rates.'
+              : 'Plans billed in another currency use fixed exchange rates, not live ones. Install the app on your phone for renewal alerts with direct cancel links.'
+          }
         >
           <ListRow
             icon="globe-outline"
@@ -483,6 +552,46 @@ export default function SettingsScreen() {
               size="sm"
             />
           </View>
+          {Platform.OS !== 'web' || webPushReady ? (
+            <ListRow
+              icon="notifications-outline"
+              title="Renewal alerts"
+              subtitle="Notifies before bills with a link to cancel"
+              accessory={
+                <Switch
+                  value={notificationsOn}
+                  onValueChange={(next) => void handleToggleAlerts(next)}
+                  trackColor={{ false: colors.borderStrong, true: colors.accent }}
+                  thumbColor={SWITCH_THUMB}
+                  ios_backgroundColor={colors.borderStrong}
+                  {...({ activeThumbColor: SWITCH_THUMB } as object)}
+                  accessibilityLabel="Renewal alerts"
+                />
+              }
+            />
+          ) : isBrowserDemo ? (
+            <ListRow
+              icon="notifications-outline"
+              title="Renewal alerts"
+              subtitle="Direct cancel links on your phone"
+              value="Install app"
+              chevron
+              onPress={() =>
+                openInstallModal({
+                  title: 'Install Subtrak for renewal alerts',
+                  subtitle:
+                    'Phone notifications with an Open billing page button work in the installed app.',
+                })
+              }
+            />
+          ) : (
+            <ListRow
+              icon="notifications-outline"
+              title="Renewal alerts"
+              subtitle="Use Add to Calendar for alerts with billing links"
+              value="Calendar (.ics)"
+            />
+          )}
           <ListRow
             icon="volume-high-outline"
             title="Trak’s sounds"
@@ -570,10 +679,10 @@ export default function SettingsScreen() {
           {canInstall ? (
             <ListRow
               icon="add-circle-outline"
-              title="Add to Home Screen"
-              subtitle="Opens full screen and works offline"
+              title="Install Subtrak"
+              subtitle="Android APK, iPhone Home Screen, or Desktop app"
               chevron
-              onPress={() => void triggerInstall()}
+              onPress={() => openInstallModal()}
             />
           ) : null}
           <ListRow

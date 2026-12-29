@@ -280,11 +280,82 @@ try {
     `,
   });
 
-  // ── 1. Landing page: Hero copy, aria-checked, CWV, Privacy link, PHP import + cap ──
+  // ── 0. Browser Demo Mode: Install Subtrak picker (Android/iPhone/Desktop), demo seed, & save install-gate ──
   await setViewport(393, 852, true);
   await setMedia([{ name: 'prefers-color-scheme', value: 'light' }]);
   await navigate('/', 1000);
   await evalJs(`localStorage.clear()`);
+  await navigate('/', 1000);
+
+  const demoFlow = await evalJs(`(async () => {
+    const btns = () => Array.from(document.querySelectorAll('[role="button"], button, [role="tab"]'));
+    const hasInstallCta = btns().some((b) => b.innerText.trim() === 'Install Subtrak');
+    const hasDemoCta = btns().some((b) => b.innerText.trim() === 'Try interactive demo');
+    const installBtn = btns().find((b) => b.innerText.trim() === 'Install Subtrak');
+    if (installBtn) installBtn.click();
+    await new Promise((r) => setTimeout(r, 400));
+    const dialogText = document.body.innerText;
+    const hasAllPlatformTabs =
+      dialogText.includes('Android') && dialogText.includes('iPhone') && dialogText.includes('Desktop');
+    const androidTab = btns().find((b) => b.getAttribute('role') === 'tab' && b.innerText.trim() === 'Android');
+    if (androidTab) androidTab.click();
+    await new Promise((r) => setTimeout(r, 200));
+    const androidHasBillingMention = document.body.innerText.includes('Open billing page');
+    const doneBtn = btns().find((b) => b.innerText.trim() === 'Done');
+    if (doneBtn) doneBtn.click();
+    await new Promise((r) => setTimeout(r, 350));
+
+    const demoBtn = btns().find((b) => b.innerText.trim() === 'Try interactive demo');
+    if (demoBtn) demoBtn.click();
+    await new Promise((r) => setTimeout(r, 1100));
+    const hasDemoBanner = document.body.innerText.includes('Interactive demo');
+    const seededCount = JSON.parse(localStorage.getItem('subtrak-storage-v1') || '{}')?.state?.subscriptions?.length || 0;
+    return {
+      hasInstallCta,
+      hasDemoCta,
+      hasAllPlatformTabs,
+      androidHasBillingMention,
+      hasDemoBanner,
+      seededCount,
+    };
+  })()`);
+
+  await navigate('/app/add', 900);
+  const saveGate = await evalJs(`(async () => {
+    const beforeCount = JSON.parse(localStorage.getItem('subtrak-storage-v1') || '{}')?.state?.subscriptions?.length || 0;
+    const btns = () => Array.from(document.querySelectorAll('[role="button"], button'));
+    const nf = btns().find((b) => b.innerText.includes('Netflix'));
+    if (nf) nf.click();
+    await new Promise((r) => setTimeout(r, 300));
+    const saveBtn = btns().find((b) => b.innerText.trim() === 'Save subscription' || b.innerText.trim() === 'Save');
+    if (saveBtn) saveBtn.click();
+    await new Promise((r) => setTimeout(r, 450));
+    const gateOpened =
+      document.body.innerText.includes('Install Subtrak to save') &&
+      document.body.innerText.includes('Netflix') &&
+      document.body.innerText.includes('direct link to cancel');
+    const afterCount = JSON.parse(localStorage.getItem('subtrak-storage-v1') || '{}')?.state?.subscriptions?.length || 0;
+    return { gateOpened, didNotAdd: afterCount === beforeCount };
+  })()`);
+
+  record(
+    'browser-demo-mode-and-install-gate',
+    demoFlow.hasInstallCta &&
+      demoFlow.hasDemoCta &&
+      demoFlow.hasAllPlatformTabs &&
+      demoFlow.androidHasBillingMention &&
+      demoFlow.hasDemoBanner &&
+      demoFlow.seededCount >= 5 &&
+      saveGate.gateOpened &&
+      saveGate.didNotAdd,
+    { ...demoFlow, ...saveGate }
+  );
+
+  // ── 1. Installed App Mode — Landing page: Hero copy, aria-checked, CWV, Privacy link, PHP import + cap ──
+  await setViewport(393, 852, true);
+  await setMedia([{ name: 'prefers-color-scheme', value: 'light' }]);
+  await navigate('/', 900);
+  await evalJs(`localStorage.clear(); localStorage.setItem('subtrak-preview-bypass', '1');`);
   await navigate('/', 1100);
   layouts.push(await checkLayout('landing-393-light'));
   await shot('393-light-landing');
@@ -346,7 +417,7 @@ try {
 
   // ── 2. First-run Onboarding at 360px: No glass-on-glass, zero clipped AUD, 3-plan cap + Undo ──
   await setViewport(360, 780, true);
-  await evalJs(`localStorage.clear()`);
+  await evalJs(`localStorage.clear(); localStorage.setItem('subtrak-preview-bypass', '1');`);
   await navigate('/app', 1050);
   layouts.push(await checkLayout('onboarding-360-light'));
   await shot('02-onboarding-360-light');
@@ -565,7 +636,7 @@ try {
     ],
   });
 
-  await evalJs(`localStorage.clear()`);
+  await evalJs(`localStorage.clear(); localStorage.setItem('subtrak-preview-bypass', '1');`);
   await navigate('/app/settings', 1000);
   await evalJs(`(() => {
     const btn = Array.from(document.querySelectorAll('[role="button"], button')).find((b) => b.innerText.includes('Import backup'));

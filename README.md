@@ -26,10 +26,11 @@ npx expo start              # Scan the QR code with Expo Go (SDK 58)
 ```bash
 npm run typecheck           # TypeScript check (tsc --noEmit)
 npm run lint                # ESLint via Expo (expo lint)
-npm test                    # Unit tests (Jest — 22 suites)
+npm test                    # Unit tests (Jest — 24 suites)
 npm run test:scripts        # Admin server, Trak sounds, email & PGlite SQL tests (14 suites)
 npx expo-doctor             # Verify Expo SDK 58 package compatibility (20/20 checks)
 npm run build:web           # Export static production web app to dist/
+npm run build:apk           # Build installable Android .apk via Expo EAS (free Expo account)
 npm run test:e2e            # End-to-end Chrome CDP suite against dist/
 ```
 
@@ -44,7 +45,8 @@ npm run license -- help     # Ed25519 offline license key CLI
 npm run sounds              # Re-synthesize Trak's WAV sound files from scripts/sounds/synth.mjs
 ```
 
-- **Production URL:** `https://getsubtrak.vercel.app`
+- **Android APK releases:** Run `npm run build:apk` (`npx eas-cli@latest build --platform android --profile preview`), download the signed `.apk` from Expo EAS, attach it to a GitHub Release at `github.com/rchieeee/subtrak/releases`, and set `androidApkUrl` in `src/config/downloads.ts`.
+- **Optional Web Push (iOS Home Screen & Desktop PWAs):** Run `supabase/push-setup.sql`, deploy `supabase/functions/send-renewal-push`, and add your public VAPID key to `src/config/notifications.ts` (see [supabase/README.md](supabase/README.md)).
 
 - **Supabase setup** (optional accounts, cloud sync, and shared Trak pet counter): follow [supabase/README.md](supabase/README.md).
 - **Design system & UI tokens**: see [DESIGN.md](DESIGN.md).

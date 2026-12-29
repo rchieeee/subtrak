@@ -167,8 +167,9 @@ your card." / "Subtrak keeps a list of what you pay for, shows what charges
 next, and flags free trials before they turn into bills."
 
 1. Hero, alone on the first screen: Trak (entrance once, follows the pointer),
-   his pet line, the headline, the sentence, "Open Subtrak" and (web, not
-   installed) "Install the app", then "Free. No account needed."
+   his pet line, the headline, the sentence, "Install Subtrak" and "Try
+   interactive demo" in regular browser tabs (or "Open Subtrak" once installed
+   as a native app / standalone PWA), then the free footnote.
    - **Pet line** (`components/landing/HeroTrak`, `PetLine`): "Tap Trak to pet
      him." until the first pet, then "12 pets from you · 18,204 from everyone"
      (13pt, numbers 600 and tabular, rolling digits that rest under Reduce
@@ -392,5 +393,27 @@ plain words: "ChatGPT Plus trial ends in 2 days, then bills $20.00."
 - The owner's admin tools come in two places, both in the same tokens and system font:
   - **On your phone (`app/admin.tsx`, `/app/admin`):** signs in with the owner's email and a 6-digit code, calls only Supabase's `private.is_admin()` RPCs (`admin_overview`, `admin_decide_payment`, `admin_set_prices`) so non-owners get `403`, and lets the owner check pending GCash references (with one-tap copy and customizable rejection reasons), browse buyers and checked history, and sync live Supabase prices. Signed-in verified owners also see an "Owner dashboard" row in `app/account.tsx`.
   - **On your computer (`npm run admin`, `scripts/admin`):** a tabbed local HTML page (`127.0.0.1` only, strict CSP) with a 4-tile KPI summary, Payments (copyable GCash reference & rejection reason dialog), Make a key, Keys, Prices & offer, Accounts, and Trak’s sounds. Offline Ed25519 license keys (`license-secret.json`) and Trak’s voice stay exclusively on the owner's computer. Both views show each account's plan and when its list was saved, never what is in the list.
+- **Install-first Browser Demo & Multi-Platform Install Sheet** (`lib/appMode.ts`,
+  `components/InstallGuideModal.tsx`, `config/downloads.ts`):
+  - Visiting `getsubtrak.vercel.app` in a regular browser tab runs **Interactive
+    Demo Mode** (excluding `/app/admin` and `/privacy`, which always work
+    directly). Visitors get a pre-loaded sample ledger with a calm non-floating
+    preview banner so they can explore Overview, Trak, Subscriptions, Calendar,
+    and Detail; attempting to save a subscription opens the **Install Subtrak**
+    sheet with a contextual message naming the service and reminder lead time.
+  - The Install Sheet uses a gliding `SegmentedControl` (`Android` | `iPhone` |
+    `Desktop`), auto-selecting the visitor’s device: Android shows the signed
+    `.apk` download (when `DOWNLOAD_CONFIG.androidApkUrl` is set) or Chrome
+    install + GitHub Releases link; iPhone shows Safari *Share → Add to Home
+    Screen* + Apple Calendar `.ics` billing-link alerts (or App Store / TestFlight
+    if configured); Desktop shows 1-click browser install + phone QR code.
+- **Renewal & free-trial alerts with direct billing-page links**
+  (`lib/notificationPlan.ts`, `lib/notifications.native.ts`, `lib/webPush.ts`,
+  `public/sw.js`, `lib/calendarAlert.ts`):
+  - Every scheduled notification (native `expo-notifications` on Android APK /
+    iOS, Web Push on installed PWAs once VAPID is configured, and `.ics`
+    Calendar `URL:` entries) carries the service’s validated `https://` billing /
+    cancellation page link so users can tap **Open billing page** straight from
+    the alert to cancel before they are charged.
 - Currency conversion uses fixed rates from `data/currencies.ts`. Any screen that
   converts must not imply live rates.

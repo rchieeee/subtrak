@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import React from 'react';
 import { type StyleProp, type ViewStyle } from 'react-native';
 import { usePwaInstall } from '../context/PwaInstallContext';
+import type { InstallPromptReason } from '../lib/appMode';
 import { Button, type ButtonSize, type ButtonVariant } from './ui/Button';
 
 interface InstallButtonProps {
@@ -9,6 +10,8 @@ interface InstallButtonProps {
   compact?: boolean;
   size?: ButtonSize;
   variant?: ButtonVariant;
+  fullWidth?: boolean;
+  reason?: InstallPromptReason;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -17,6 +20,8 @@ export function InstallButton({
   compact = false,
   size = 'md',
   variant = 'primary',
+  fullWidth = false,
+  reason,
   style,
 }: InstallButtonProps) {
   const { isInstalled, installState, triggerInstall } = usePwaInstall();
@@ -26,13 +31,13 @@ export function InstallButton({
       router.push('/app');
       return;
     }
-    void triggerInstall();
+    void triggerInstall(reason);
   };
 
   const buttonText =
     isInstalled || installState === 'native-app'
       ? 'Open Subtrak'
-      : label || 'Install app';
+      : label || 'Install Subtrak';
 
   return (
     <Button
@@ -40,6 +45,7 @@ export function InstallButton({
       onPress={handlePress}
       variant={variant}
       size={compact ? 'sm' : size}
+      fullWidth={fullWidth}
       leftIcon={isInstalled ? 'open-outline' : 'download-outline'}
       style={style}
     />

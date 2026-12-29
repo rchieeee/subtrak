@@ -34,6 +34,7 @@ import { usePwaInstall } from '../context/PwaInstallContext';
 import { QUICK_CURRENCIES } from '../data/currencies';
 import { SERVICE_TEMPLATES } from '../data/templates';
 import { PAYMENT_CONFIG } from '../config/payments';
+import { getInstallPromptCopy } from '../lib/appMode';
 import { FREE_ACTIVE_LIMIT, getRemainingFreeSlots } from '../lib/entitlements';
 import { isAnyPlanOnSale } from '../lib/payments';
 import { tapFeedback } from '../lib/haptics';
@@ -153,7 +154,8 @@ export default function LandingPage() {
   const isWide = hydrated && width >= 768;
   // Dates in the demo and visuals come from the visitor's clock, never the build's.
   const today = hydrated ? getTodayLocalDateString() : null;
-  const { isInstalled, installState } = usePwaInstall();
+  const { isInstalled, isBrowserDemo, installState, openInstallModal } = usePwaInstall();
+  const demoMode = hydrated && isBrowserDemo;
   const canInstall =
     Platform.OS === 'web' && !isInstalled && installState !== 'native-app';
 
@@ -247,6 +249,14 @@ export default function LandingPage() {
     : FREE_ACTIVE_LIMIT;
 
   const trackPicked = () => {
+    if (demoMode) {
+      openInstallModal(
+        getInstallPromptCopy({
+          count: Math.max(1, importCount || pickedTemplates.length),
+        })
+      );
+      return;
+    }
     setHomeCurrency(currency);
     const toImport = Number.isFinite(remainingSlots)
       ? pickedTemplates.slice(0, Math.max(0, remainingSlots))
@@ -362,7 +372,11 @@ export default function LandingPage() {
     <View style={styles.trackWrap}>
       <Button
         label={
-          importCount === 0
+          demoMode
+            ? importCount === 0
+              ? 'Install Subtrak'
+              : `Install to track ${importCount === 1 ? 'this' : `these ${importCount}`}`
+            : importCount === 0
             ? 'Open Subtrak'
             : overFreeLimit
             ? `Track first ${importCount} in Subtrak`
@@ -373,6 +387,15 @@ export default function LandingPage() {
         fullWidth
         onPress={trackPicked}
       />
+      {demoMode ? (
+        <Button
+          label="Try interactive demo"
+          variant="ghost"
+          size="sm"
+          fullWidth
+          onPress={openApp}
+        />
+      ) : null}
       {overFreeLimit ? (
         <Text style={[styles.caption, { color: colors.textSecondary }]}>
           Free tracks {FREE_ACTIVE_LIMIT} active plans · Plus and Pro are unlimited.
@@ -397,7 +420,12 @@ export default function LandingPage() {
       >
         <View style={styles.navInner}>
           <BrandLogo size="sm" />
-          <Button label="Open Subtrak" variant="ghost" size="md" onPress={openApp} />
+          <Button
+            label={demoMode ? 'Try demo' : 'Open Subtrak'}
+            variant="ghost"
+            size="md"
+            onPress={openApp}
+          />
         </View>
       </FrostedSurface>
 
@@ -434,24 +462,47 @@ export default function LandingPage() {
             and flags free trials before they turn into bills.
           </Text>
           <View style={[styles.ctaRow, !isWide && styles.ctaColumn]}>
-            <Button
-              label="Open Subtrak"
-              variant="primary"
-              size="lg"
-              fullWidth={!isWide}
-              onPress={openApp}
-            />
-            {canInstall ? (
-              <InstallButton
-                label="Install the app"
-                variant="secondary"
-                size="lg"
-                style={!isWide ? styles.fullWidth : undefined}
-              />
-            ) : null}
+            {demoMode ? (
+              <>
+                <InstallButton
+                  label="Install Subtrak"
+                  variant="primary"
+                  size="lg"
+                  fullWidth={!isWide}
+                  style={!isWide ? styles.fullWidth : undefined}
+                />
+                <Button
+                  label="Try interactive demo"
+                  variant="secondary"
+                  size="lg"
+                  fullWidth={!isWide}
+                  onPress={openApp}
+                />
+              </>
+            ) : (
+              <>
+                <Button
+                  label="Open Subtrak"
+                  variant="primary"
+                  size="lg"
+                  fullWidth={!isWide}
+                  onPress={openApp}
+                />
+                {canInstall ? (
+                  <InstallButton
+                    label="Install the app"
+                    variant="secondary"
+                    size="lg"
+                    style={!isWide ? styles.fullWidth : undefined}
+                  />
+                ) : null}
+              </>
+            )}
           </View>
           <Text style={[styles.heroFootnote, { color: colors.textSecondary }]}>
-            Free. No account needed.
+            {demoMode
+              ? 'Free for Android, iPhone & Desktop. No account needed.'
+              : 'Free. No account needed.'}
           </Text>
         </View>
 
@@ -627,17 +678,37 @@ export default function LandingPage() {
                 : `Free for up to ${FREE_ACTIVE_LIMIT} subscriptions.`}
             </Text>
             <Text style={[styles.closingBody, { color: colors.textSecondary }]}>
-              Open it in your browser and add your first one. It takes about a
-              minute.
+              {demoMode
+                ? 'Install Subtrak on your phone to get alerted before subscriptions bill — with a direct link to cancel.'
+                : 'Open it in your browser and add your first one. It takes about a minute.'}
             </Text>
             <View style={[styles.ctaRow, styles.ctaLeft, !isWide && styles.ctaColumn]}>
-              <Button
-                label="Open Subtrak"
-                variant="primary"
-                size="lg"
-                fullWidth={!isWide}
-                onPress={openApp}
-              />
+              {demoMode ? (
+                <>
+                  <InstallButton
+                    label="Install Subtrak"
+                    variant="primary"
+                    size="lg"
+                    fullWidth={!isWide}
+                    style={!isWide ? styles.fullWidth : undefined}
+                  />
+                  <Button
+                    label="Try interactive demo"
+                    variant="secondary"
+                    size="lg"
+                    fullWidth={!isWide}
+                    onPress={openApp}
+                  />
+                </>
+              ) : (
+                <Button
+                  label="Open Subtrak"
+                  variant="primary"
+                  size="lg"
+                  fullWidth={!isWide}
+                  onPress={openApp}
+                />
+              )}
             </View>
           </View>
           {isWide ? (

@@ -20,12 +20,15 @@ import { FormField } from '../../components/ui/FormField';
 import { FrostedSurface } from '../../components/ui/FrostedSurface';
 import { RollingNumber } from '../../components/ui/RollingNumber';
 import { HairlineDivider } from '../../components/ui/Surface';
+import { usePwaInstall } from '../../context/PwaInstallContext';
 import { useToast } from '../../context/ToastContext';
 import { CATEGORIES, CATEGORY_LIST } from '../../data/categories';
 import { QUICK_CURRENCIES } from '../../data/currencies';
 import { SERVICE_TEMPLATES } from '../../data/templates';
+import { getInstallPromptCopy } from '../../lib/appMode';
 import { canAddActiveSubscription, LIMIT_REACHED_MESSAGE } from '../../lib/entitlements';
 import { goBackOr } from '../../lib/navigation';
+import { sanitizeBillingUrl } from '../../lib/notificationPlan';
 import {
   addCycle,
   addDaysToDateString,
@@ -77,6 +80,7 @@ interface FieldErrors {
 export default function AddEditSubscriptionScreen() {
   const { colors, isDark } = useTheme();
   const { showToast } = useToast();
+  const { isBrowserDemo, openInstallModal } = usePwaInstall();
   const { id } = useLocalSearchParams<{ id?: string }>();
 
   const subscriptions = useSubscriptionStore((s) => s.subscriptions);
@@ -254,6 +258,20 @@ export default function AddEditSubscriptionScreen() {
     if (savingRef.current) return;
     setFieldErrors({});
 
+    // In Browser Demo Mode, prompt visitors to install the real app when they
+    // try to save a subscription so renewal notifications actually reach them.
+    if (isBrowserDemo) {
+      openInstallModal(
+        getInstallPromptCopy({
+          serviceName: cleanName,
+          leadDays: reminderDaysBefore,
+        })
+      );
+      return;
+    }
+
+    const safeCancelUrl = sanitizeBillingUrl(cancelUrl) ?? undefined;
+
     if (existing) {
       savingRef.current = true;
       updateSubscription(existing.id, {
@@ -271,7 +289,7 @@ export default function AddEditSubscriptionScreen() {
         trialEndsAt: isTrial ? trialEndsAt : undefined,
         color,
         iconText: iconText || cleanName.slice(0, 2).toUpperCase(),
-        cancelUrl,
+        cancelUrl: safeCancelUrl,
         cancelSteps,
         notes,
       });
@@ -308,7 +326,7 @@ export default function AddEditSubscriptionScreen() {
       trialEndsAt: isTrial ? trialEndsAt : undefined,
       color,
       iconText: iconText || cleanName.slice(0, 2).toUpperCase(),
-      cancelUrl,
+      cancelUrl: safeCancelUrl,
       cancelSteps,
       notes,
     });
@@ -1298,6 +1316,31 @@ export default function AddEditSubscriptionScreen() {
                       })}
                     </View>
                   </View>
+
+                  <FormField
+                    label="Billing or cancel page link"
+                    hint="Opened directly from renewal alerts"
+                  >
+                    <TextInput
+                      value={cancelUrl ?? ''}
+                      onChangeText={(val) => setCancelUrl(val)}
+                      placeholder="https://…"
+                      placeholderTextColor={colors.textMuted}
+                      keyboardType="url"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      accessibilityLabel="Billing or cancel page link"
+                      style={[
+                        styles.input,
+                        {
+                          backgroundColor: colors.surfaceSubtle,
+                          borderColor: colors.border,
+                          color: colors.text,
+                          fontFamily: FONT_SANS,
+                        },
+                      ]}
+                    />
+                  </FormField>
 
                   <FormField label="Notes" hint="Optional">
                     <TextInput

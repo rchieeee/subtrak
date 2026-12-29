@@ -53,9 +53,11 @@ describe('buildRenewalIcs', () => {
     expect(ics).toContain('Netflix');
   });
 
-  it('includes cancel URL inside DESCRIPTION', () => {
+  it('includes cancel URL inside DESCRIPTION and RFC 5545 URL property (http/https only)', () => {
     const ics = buildRenewalIcs(makeSub(), '2026-12-15', '$20.00');
-    expect(ics).toContain('https://chatgpt.com/#settings/Subscription');
+    expect(ics).toContain('URL:https://chatgpt.com/#settings/Subscription');
+    const unsafe = buildRenewalIcs(makeSub({ cancelUrl: 'javascript:alert(1)' }), '2026-12-15', '$20.00');
+    expect(unsafe).not.toContain('URL:javascript:');
   });
 
   it('treats a converted/expired trial renewal after trialEndsAt as a normal renewal', () => {
